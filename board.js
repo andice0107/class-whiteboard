@@ -912,6 +912,15 @@ window.WB = (function () {
         }
         bar.appendChild(r4);
         t._hold = function () { return hold; };
+        /* 保險：調色盤、字型、吸色這類小視窗被關掉卻沒有選顏色時，編輯狀態不會自己解鎖——按 Esc 或點旁邊一定要能結束編輯 */
+        var unstick = function (ev) {
+          if (editing === null) return;
+          if (ev.type === 'keydown') { if (ev.key !== 'Escape') return; }
+          else if (ev.target && ev.target.closest && (bar.contains(ev.target) || t.contains(ev.target) || ev.target.closest('.fl-pop,.fl-win,.edit-al'))) return;
+          hold = false; finishEdit();
+        };
+        document.addEventListener('keydown', unstick, true); document.addEventListener('pointerdown', unstick, true);
+        var fclose2 = bar.remove.bind(bar); bar.remove = function () { document.removeEventListener('keydown', unstick, true); document.removeEventListener('pointerdown', unstick, true); fclose2(); };
         document.body.appendChild(bar); e._bar = bar;
         try { document.execCommand('styleWithCSS', false, true); } catch (x) {}
         var rr = e.getBoundingClientRect(), bw = bar.offsetWidth, bh = bar.offsetHeight; bar.style.left = Math.max(6, Math.min(innerWidth - bw - 6, rr.left)) + 'px'; bar.style.top = (rr.top - bh - 8 < 6 ? Math.min(innerHeight - bh - 6, rr.bottom + 8) : rr.top - bh - 8) + 'px';
