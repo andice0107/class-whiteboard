@@ -836,6 +836,7 @@ window.WB = (function () {
     V.editText = function (id) {
       if (!els[id]) drawObjs();
       var o = find(id), e = els[id]; if (!o || (o.k !== 't' && o.k !== 'n' && o.k !== 'g') || !e) return;
+      if (editing === id && e._bar) return;   /* 已經在編輯這個框：不要再開第二條工具條 */
       select(id); editing = id; var t = o.k === 'g' ? e.lastChild : e.firstChild;
       t.contentEditable = 'true'; t._h = null; e.classList.add('editing');
       var tail = t;
