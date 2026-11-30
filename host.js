@@ -1624,7 +1624,7 @@
       var e2 = v && v.fonts && v.fonts[id]; if (!e2) throw new Error('nofont');
       return fontCloudGet(id, e2.n || 1);
     }).then(function (d) { WB.setImg(id, d); idbPut('i', id, d); if (!quiet) toast('✅ 字型「' + ent.name + '」下載好了', true); cb(true); })
-      .catch(function (er) { toast('下載字型「' + ent.name + '」失敗（' + (er && er.message === 'need-login' ? 'Google 連線過期，請重新連線' : er && er.message === 'nofont' ? '雲端找不到這個字型' : '網路或雲端錯誤') + '）'); cb(false); });
+      .catch(function (er) { var why = er && er.message === 'need-login' ? 'Google 連線過期，請重新連線' : er && er.message === 'nofont' ? '雲端找不到這個字型' : /429|403/.test(er && er.message || '') ? '雲端太忙（下載太快被限流）' : '網路或雲端錯誤'; if (!quiet) toast('下載字型「' + ent.name + '」失敗（' + why + '）'); cb(false, why, er && er.message); });
   }
   function fontLibSync(cb) {
     if (!fbUser) return cb && cb();
@@ -1801,12 +1801,33 @@
     next();
   }
   function fontDownloadAll() {
-    var todo = (S.fonts || []).filter(function (f) { return !WB.imgs[f.id]; }), i = 0, bad = 0;
+    var todo = (S.fonts || []).filter(function (f) { return !WB.imgs[f.id]; }), i = 0, fails = [], stopped = false;
     if (!todo.length) return toast('字型都已經在這台電腦了');
+    function summary() {
+      if (fontLibOpen()) fontLibModal(true);
+      if (!fails.length) return toast('✅ 全部下載完成（' + todo.length + ' 個）', true);
+      modal(function (box) {
+        box.appendChild(el('h3', '', '⬇ 下載結果'));
+        box.appendChild(el('p', '', '成功 ' + (i - fails.length) + ' 個，沒有下載到的有 ' + fails.length + ' 個' + (stopped ? '，還有 ' + (todo.length - i) + ' 個沒開始下載' : '') + '：'));
+        var ul = el('div', 'pron-list'); fails.forEach(function (x) { var r = el('div', 'pron-row'); r.appendChild(el('b', '', esc(x[0]))); r.appendChild(el('span', 'grow')); r.appendChild(el('span', 'hint', esc(x[1]))); ul.appendChild(r); }); box.appendChild(ul);
+        var mb = el('div', 'modal-btns');
+        mb.appendChild(btn('btn', '關閉', function () { closeModal(); if (fontLibOpen()) return; fontLibModal(); }));
+        mb.appendChild(btn('btn primary', '只重新下載沒成功的', function () { closeModal(); fontDownloadAll(); }));
+        box.appendChild(mb);
+      });
+    }
+    function one(f, tries) {
+      toast('⬇ 下載字型 ' + (i) + '/' + todo.length + '：' + f.name + (tries ? '（重試 ' + tries + '）' : ''), true);
+      fontEnsure(f.id, function (ok, why, code) {
+        if (ok) return next();
+        if (code === 'need-login') { fails.push([f.name, why]); stopped = true; toast('⚠ Google 連線過期了，請先重新連線再按一次「全部下載」', false, true, true, '🔑 重新連線 Google', function () { drvLogin && drvLogin(); }); return summary(); }
+        if (tries < 3) return setTimeout(function () { one(f, tries + 1); }, 1500 * (tries + 1) * (tries + 1));   /* 太快被雲端擋住時，等一下再試 */
+        fails.push([f.name, why]); next();
+      }, true);
+    }
     function next() {
-      if (i >= todo.length) { toast('✅ 下載完成' + (bad ? '，失敗 ' + bad + ' 個' : ''), true); if (fontLibOpen()) fontLibModal(true); return; }
-      var f = todo[i++]; toast('⬇ 下載字型 ' + i + '/' + todo.length + '：' + f.name, true);
-      fontEnsure(f.id, function (ok) { if (!ok) bad++; next(); }, true);
+      if (i >= todo.length) return summary();
+      var f = todo[i++]; one(f, 0);
     }
     next();
   }
@@ -3797,7 +3818,7 @@
     '<h4>👥 學生與分組（上方「👥 學生名單」「📋 任務指派」）</h4><ul><li>「👥 學生」裡的「📋 匯入名單」可以貼上「學號 姓名」，之後點名、分組、學生名單都會顯示名字（名單記在這台電腦）。</li><li>學生名單可以分組（最多 30 人、30 組）、移出學生。</li><li>「任務指派」可以勾選要指派的頁面給各組，設定每組能不能寫、能不能貼便利貼，也能把某一位學生或某一組的畫面投到全班。</li></ul>' +
     '<h4>🔔 通知記錄</h4><p>必跳通知（會記錄、橘點閃，並在畫面上方留一張橘框提示卡，按 ✕ 才消失）有：Google 要求重新連線（卡上有重新連線按鈕）、教室連線中斷／恢復、自動存失敗、全班投票完成、倒數計時到、學號被重複使用。還包括：教室連線中斷／恢復、這台電腦無法自動儲存、Google 雲端快到期、倒數計時和作業時間到、全班投票完成。橘色閃爍光點只在「系統」通知（雲端、連線問題）和「學生狀態」（離開畫布、回來、斷線、進入教室、學號被重複使用、換裝置）出現；一般的畫、移動、改物件只記在「課程」記錄，不閃。「💾 專案」→ 下方「通知記錄」，分「系統」（存專案、雲端、連線問題）和「課程」（課堂操作、物件新增修改刪除）兩類，從這次登入開始記，重新登入會重記。儲存專案這類通知只記錄不跳出；有新通知時「專案」旁會有橘色閃爍光點，打開查看後消失。</p>'+
     '<h4>🔊 唸讀文字框</h4><ul><li>工具欄的「🔊 唸讀」打開後，點文字框（便利貼、圖形裡的字也可以，鎖定的也可以）會唸出框裡全部文字；點兩下進入編輯並反白幾個字，只會唸反白的。不想開功能時，在物件上<b>按右鍵 →「🔊 唸讀這個物件」</b>也能直接唸（鎖定的也可以）。</li><li>唸的時候下方有一條可以<b>拖動</b>的唸讀條（按住 ⠿ 或空白處拖到不擋字的地方）：上句、暫停／繼續、下句、重讀、停止，第二排可以選「從第幾句開始唸」，以及調速度（同一個聲音變快變慢）。暫停後按繼續，會從暫停的地方接著唸（聲音有回報位置時；沒有回報時從那一小段的開頭）。</li><li>唸讀面板裡：「唸出符號與 emoji」預設關閉（不唸 👍★ 這類符號），可以打開；<b>「🔧 讀音修正」</b>可以新增「這個詞→改唸成」的規則，多音字唸錯時用，例如 銀行→銀航，只改聲音，畫面上的字不變。有登入 Google 時，修正表會跟著帳號走。專案檔如果附了讀音修正，打開專案時會自動加進你的修正表，另存專案時也會一起帶走。</li><li><b>選項符號</b>（①②③、（1）、(1)、⑴、⒈、行首的 1. 等編號）預設<b>略過</b>（不唸），要唸題目選項時，在唸讀面板按「選項符號」改成「唸出」。<b>「🔣 編輯符號清單…」</b>可以把內建的符號群組單獨關掉，也可以自己新增符號並選擇略過或唸出。</li></ul>' +
-    '<h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li></ul>' +
+    '<h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li><li>字型庫裡按「⬇ 全部下載到這台電腦」會一個一個下載；雲端太忙被擋住的會自動等一下再試，最後會列出沒成功的字型和原因，可以按「只重新下載沒成功的」。</li></ul>' +
     '<h4>✍️ 文字框的行距、底色標記</h4><ul><li>文字框右鍵選單的「行距」可以窄一點、寬一點（預設 1.35 倍），整個框一起調。</li><li>點兩下編輯、反白文字後，工具列的「底色」那排可以替反白的字加上螢光筆底色（有 6 色和自選色），「✕ 去除底色」拿掉。</li></ul>' +
     '<h4>🎨 畫布底色</h4><p>「插入」面板的「畫布底色」可以選頁面底色（10 色或自選）。選好後會問你「只改這一頁」還是「全部頁面（含之後新增）」；選全部之後新增的頁面也會用同一個底色，直到你再改。</p>' +
     '<h4>🗂 我的專案分類</h4><p>「💾 專案」→「我的專案」可以按標題<b>收摺</b>整區或每一組。專案會依名稱自動分到國語、數學、社會技巧、溝通訓練、功能性動作訓練、生活管理、輔助科技運用、其他；每個專案右邊的 🏷 可以手動換類別，也能改回自動歸類。</p>' +
