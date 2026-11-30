@@ -936,7 +936,7 @@ window.WB = (function () {
         t._hold = function () { return hold; };
         /* 保險：調色盤、字型、吸色這類小視窗被關掉卻沒有選顏色時，編輯狀態不會自己解鎖——按 Esc 或點旁邊一定要能結束編輯 */
         var unstick = function (ev) {
-          if (editing === null) return;
+          if (editing === null) { bar.remove(); return; }   /* 編輯已經結束但工具條還在（物件被重畫時會這樣）：直接收掉 */
           if (ev.type === 'keydown') { if (ev.key !== 'Escape') return; }
           else if (ev.target && ev.target.closest && (bar.contains(ev.target) || t.contains(ev.target) || ev.target.closest('.fl-pop,.fl-win,.edit-al'))) return;
           hold = false; finishEdit();
@@ -1005,10 +1005,13 @@ window.WB = (function () {
       return paras;
     }
     function finishEdit() {
-      if (!editing) return; var id = editing; editing = null;
+      if (!editing) { [].slice.call(document.querySelectorAll('.edit-al')).forEach(function (b0) { b0.remove(); }); return; }
+      var id = editing; editing = null;
+      [].slice.call(document.querySelectorAll('.edit-al')).forEach(function (b0) { b0.remove(); });
       var e = els[id], o = find(id); if (!e || !o) return;
       var t = o.k === 'g' ? e.lastChild : e.firstChild; t.contentEditable = 'false'; e.classList.remove('editing'); t.onblur = null;
       if (e._bar) { e._bar.remove(); e._bar = null; }
+      [].slice.call(document.querySelectorAll('.edit-al')).forEach(function (b0) { b0.remove(); });   /* 保險：不管工具條掛在哪個舊畫面上，一律收掉 */
       var w = o.v ? null : t.querySelector('.lns'), txt, als = null, rt = null;
       if (w) {
         var rd = readRich(w);
