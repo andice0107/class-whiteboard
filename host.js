@@ -346,7 +346,7 @@
       if (!temp) { var nmv = hasMv(bid); if (mvCache[bid] !== nmv) { mvCache[bid] = nmv; refreshAll(); } }
       if (layerBox && !temp) layersDraw();
     },
-    onSelect: function (o) { if (pop && pop._obj && (!o || pop._obj !== o.id)) closePop(); if (layerBox) layersDraw(); },
+    onSelect: function (o) { if (o) fmtPick(o); if (pop && pop._obj && (!o || pop._obj !== o.id)) closePop(); if (layerBox) layersDraw(); },
     fonts: function () { return S.fonts || []; },
     uploadFont: function (cb) { fontUpload(cb); },
     ensureFont: function (id, cb) { fontEnsure(id, cb); },
@@ -370,6 +370,7 @@
   var vpT = null;
   var tool = { mode: 'select', pen: '', color: COLORS[1], width: WIDTHS[1], shape: { shape: 'rect', sc: '#111111', sw: 3, fill: false, fc: '#ffd6e0', op: 1, n: 5, rows: 3, cols: 3 } };
   V.setTool(tool); V.setEditable(true);
+  (function () { var et = V.editText; V.editText = function (id) { clearTimeout(fmtT); if (fmtArmed) fmtDisarm(); return et.apply(V, arguments); }; })();
   /* 放大鏡快捷鍵：Mac 預設 Option（Ctrl 會被 Mac 系統拿去放大螢幕），Windows 預設 Ctrl */
   var IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   var ZKEYS = IS_MAC ? [['alt', '⌥ Option'], ['meta', '⌘ Command'], ['shift', '⇧ Shift'], ['z', 'Z 鍵'], ['ctrl', '⌃ Control']] : [['ctrl', 'Ctrl'], ['alt', 'Alt'], ['shift', 'Shift'], ['z', 'Z 鍵']];
@@ -886,6 +887,38 @@
       if (!objClip) m.appendChild(el('div', 'pop-l', '想把物件搬到別頁：先選取物件按「剪下」或「拷貝」，再到那一頁的空白處按右鍵「貼上」。'));
     });
   }
+  /* ---------- 複製格式（格式刷）：文字框 → 文字框 ---------- */
+  var fmtArmed = false, fmtSrc = null, fmtT = null;
+  function fmtIsText(o) { return !!o && (o.k === 't' || o.k === 'n' || (o.k === 'g' && o.shape !== 'zycell')); }
+  function fmtColKey(o) { return o.k === 't' ? 'c' : o.k === 'g' ? 'tc' : ''; }
+  function fmtFromObj(o) {
+    var r0 = null; (o.rt || []).some(function (ln) { return (ln || []).some(function (r) { if (r && r.t) { r0 = r; return true; } return false; }); });
+    var ck = fmtColKey(o);
+    return { obj: { fs: o.fs || 0, ff: o.ff || '', lh: o.lh || 0, al: o.al || '', col: ck ? (o[ck] || '') : '' },
+      run: { b: !!(r0 && r0.b), i: !!(r0 && r0.i), u: !!(r0 && r0.u), c: (r0 && r0.c) || '', h: (r0 && r0.h) || '', f: (r0 && r0.f) || '' } };
+  }
+  function fmtApply(o, F) {
+    if (!fmtIsText(o) || !F) return false;
+    var R = F.run || {}, flags = !!(R.b || R.i || R.u || R.c || R.h || R.f), patch = {};
+    if (F.obj) { patch.fs = F.obj.fs || 0; patch.ff = F.obj.ff || ''; patch.lh = F.obj.lh || 0; patch.al = F.obj.al || ''; patch.als = null; var ck = fmtColKey(o); if (ck && F.obj.col) patch[ck] = F.obj.col; }
+    var lines = o.rt || String(o.txt || '').split('\n').map(function (l) { return l ? [{ t: l }] : []; });
+    patch.rt = flags ? lines.map(function (ln) { return (ln || []).map(function (r) { var q = { t: r.t }; if (R.b) q.b = 1; if (R.i) q.i = 1; if (R.u) q.u = 1; if (R.c) q.c = R.c; if (R.h) q.h = R.h; if (R.f) q.f = R.f; return q; }); }) : null;
+    if (V.sel !== o.id) V.select(o.id);
+    V.change(patch); return true;
+  }
+  function fmtHint(on) {
+    var h = $('fmt-hint'); document.body.classList.toggle('fmt-armed', !!on);
+    if (!on) { if (h) h.remove(); return; }
+    if (h) return; h = el('div', ''); h.id = 'fmt-hint';
+    h.appendChild(el('span', '', '🖌 已複製格式，點要套用的文字框（Esc 取消）'));
+    h.appendChild(btn('btn sm', '✕ 取消', function () { fmtDisarm(); }));
+    document.body.appendChild(h);
+  }
+  function fmtDisarm() { fmtArmed = false; clearTimeout(fmtT); fmtHint(false); }
+  function fmtPick(o) {   /* 複製格式後，點到另一個文字框：稍等一下（要是接著雙擊編輯就不整框套用），再套上去 */
+    if (!fmtArmed || !fmtIsText(o) || o.id === fmtSrc) return;
+    clearTimeout(fmtT); fmtT = setTimeout(function () { if (!fmtArmed || V.sel !== o.id) return; var t = V.find(o.id); if (t && !t.lk && fmtApply(t, V.fmtClip)) { toast('🖌 已套用格式'); fmtDisarm(); } else if (t && t.lk) toast('這個文字框被鎖住了，不能改'); }, 420);
+  }
   function objMenu(o, x, y) {
     if (!o) { blankMenu(x, y); return; }
     if (tool.mode !== 'select') setMode('select');
@@ -939,6 +972,11 @@
           r1.appendChild(btn('btn sm' + (!o.v ? ' primary' : ''), '橫式', function () { if (o.v) chg({ v: false, w: o.h, h: o.w }); }));
           r1.appendChild(btn('btn sm' + (o.v ? ' primary' : ''), '直式', function () { if (!o.v) chg({ v: true, w: o.h, h: o.w }); }));
         }
+      }
+      if (fmtIsText(o)) {
+        var fm = row(); fm.appendChild(el('span', '', '格式刷'));
+        fm.appendChild(btn('btn sm', '🖌 複製格式', function () { V.fmtClip = fmtFromObj(o); fmtSrc = o.id; fmtArmed = true; fmtHint(true); closePop(); }));
+        if (V.fmtClip) fm.appendChild(btn('btn sm', '貼上格式到這個框', function () { if (fmtApply(V.find(o.id) || o, V.fmtClip)) { toast('🖌 已套用格式'); fmtDisarm(); again(); } }));
       }
       if (o.k === 't' || o.k === 'n' || (o.k === 'g' && o.shape !== 'zycell')) {
         var fr = row(); fr.appendChild(el('span', '', '字型'));
@@ -1236,6 +1274,7 @@
     if (e.key === 'Escape' && !e.isComposing) {
       if (!$('modal').hidden) { e.preventDefault(); closeModal(); return; }
       if (pop) { closePop(); return; }
+      if (fmtArmed) { fmtDisarm(); return; }
       if (layerBox) { layerBox.parentNode.removeChild(layerBox); layerBox = null; return; }
       if (!$('task').hidden) { $('task').hidden = true; return; }
       if (!$('side').hidden) { $('side').hidden = true; V.refit(); return; }
@@ -3818,7 +3857,7 @@
     '<h4>👥 學生與分組（上方「👥 學生名單」「📋 任務指派」）</h4><ul><li>「👥 學生」裡的「📋 匯入名單」可以貼上「學號 姓名」，之後點名、分組、學生名單都會顯示名字（名單記在這台電腦）。</li><li>學生名單可以分組（最多 30 人、30 組）、移出學生。</li><li>「任務指派」可以勾選要指派的頁面給各組，設定每組能不能寫、能不能貼便利貼，也能把某一位學生或某一組的畫面投到全班。</li></ul>' +
     '<h4>🔔 通知記錄</h4><p>必跳通知（會記錄、橘點閃，並在畫面上方留一張橘框提示卡，按 ✕ 才消失）有：Google 要求重新連線（卡上有重新連線按鈕）、教室連線中斷／恢復、自動存失敗、全班投票完成、倒數計時到、學號被重複使用。還包括：教室連線中斷／恢復、這台電腦無法自動儲存、Google 雲端快到期、倒數計時和作業時間到、全班投票完成。橘色閃爍光點只在「系統」通知（雲端、連線問題）和「學生狀態」（離開畫布、回來、斷線、進入教室、學號被重複使用、換裝置）出現；一般的畫、移動、改物件只記在「課程」記錄，不閃。「💾 專案」→ 下方「通知記錄」，分「系統」（存專案、雲端、連線問題）和「課程」（課堂操作、物件新增修改刪除）兩類，從這次登入開始記，重新登入會重記。儲存專案這類通知只記錄不跳出；有新通知時「專案」旁會有橘色閃爍光點，打開查看後消失。</p>'+
     '<h4>🔊 唸讀文字框</h4><ul><li>工具欄的「🔊 唸讀」打開後，點文字框（便利貼、圖形裡的字也可以，鎖定的也可以）會唸出框裡全部文字；點兩下進入編輯並反白幾個字，只會唸反白的。不想開功能時，在物件上<b>按右鍵 →「🔊 唸讀這個物件」</b>也能直接唸（鎖定的也可以）。</li><li>唸的時候下方有一條可以<b>拖動</b>的唸讀條（按住 ⠿ 或空白處拖到不擋字的地方）：上句、暫停／繼續、下句、重讀、停止，第二排可以選「從第幾句開始唸」，以及調速度（同一個聲音變快變慢）。暫停後按繼續，會從暫停的地方接著唸（聲音有回報位置時；沒有回報時從那一小段的開頭）。</li><li>唸讀面板裡：「唸出符號與 emoji」預設關閉（不唸 👍★ 這類符號），可以打開；<b>「🔧 讀音修正」</b>可以新增「這個詞→改唸成」的規則，多音字唸錯時用，例如 銀行→銀航，只改聲音，畫面上的字不變。有登入 Google 時，修正表會跟著帳號走。專案檔如果附了讀音修正，打開專案時會自動加進你的修正表，另存專案時也會一起帶走。</li><li><b>選項符號</b>（①②③、（1）、(1)、⑴、⒈、行首的 1. 等編號）預設<b>略過</b>（不唸），要唸題目選項時，在唸讀面板按「選項符號」改成「唸出」。<b>「🔣 編輯符號清單…」</b>可以把內建的符號群組單獨關掉，也可以自己新增符號並選擇略過或唸出。</li></ul>' +
-    '<h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li><li>字型庫裡按「⬇ 全部下載到這台電腦」會一個一個下載；雲端太忙被擋住的會自動等一下再試，最後會列出沒成功的字型和原因，可以按「只重新下載沒成功的」。</li></ul>' +
+    '<h4>🖌 複製格式（格式刷）</h4><ul><li><b>整個文字框</b>：在文字框上按右鍵 →「🖌 複製格式」，再點另一個文字框，就會把字型、字級、字色、粗斜體底線、底色、行距、對齊套過去，文字內容不變（Esc 取消）。也可以在另一個文字框的右鍵選單按「貼上格式到這個框」。</li><li><b>反白的一段字</b>：編輯文字時反白一段字，按工具條最下面的「🖌 複製格式」；再反白另一段字，按「🖌 貼上格式」。</li><li>目前只複製文字的樣子，邊框、便利貼顏色、大小位置不會跟著複製。</li></ul><h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li><li>字型庫裡按「⬇ 全部下載到這台電腦」會一個一個下載；雲端太忙被擋住的會自動等一下再試，最後會列出沒成功的字型和原因，可以按「只重新下載沒成功的」。</li></ul>' +
     '<h4>✍️ 文字框的行距、底色標記</h4><ul><li>文字框右鍵選單的「行距」可以窄一點、寬一點（預設 1.35 倍），整個框一起調。</li><li>點兩下編輯、反白文字後，工具列的「底色」那排可以替反白的字加上螢光筆底色（有 6 色和自選色），「✕ 去除底色」拿掉。</li></ul>' +
     '<h4>🎨 畫布底色</h4><p>「插入」面板的「畫布底色」可以選頁面底色（10 色或自選）。選好後會問你「只改這一頁」還是「全部頁面（含之後新增）」；選全部之後新增的頁面也會用同一個底色，直到你再改。</p>' +
     '<h4>🗂 我的專案分類</h4><p>「💾 專案」→「我的專案」可以按標題<b>收摺</b>整區或每一組。專案會依名稱自動分到國語、數學、社會技巧、溝通訓練、功能性動作訓練、生活管理、輔助科技運用、其他；每個專案右邊的 🏷 可以手動換類別，也能改回自動歸類。</p>' +

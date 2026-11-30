@@ -861,6 +861,27 @@ window.WB = (function () {
           var b = keep(mk('button', '', z[1], { l: '這幾行靠左', c: '這幾行置中', r: '這幾行靠右' }[z[0]])); b.type = 'button';
           b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); alignLines(t, z[0]); }; r1.appendChild(b);
         });
+        /* 複製格式／貼上格式：把一段字的樣子（粗斜底線、字色、底色、字型）複製，貼到別段字 */
+        function rgbHex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m || (m[4] != null && +m[4] === 0)) return ''; return '#' + [m[1], m[2], m[3]].map(function (x) { return ('0' + (+x).toString(16)).slice(-2); }).join(''); }
+        var fcp = keep(mk('button', '', '🖌 複製格式', '複製反白文字（或游標所在文字）的粗斜體、底線、字色、底色、字型')); fcp.type = 'button'; fcp.style.fontSize = '12px'; fcp.style.padding = '0 8px';
+        fcp.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation(); saveSel(); restoreSel();
+          var st = function (n) { try { return !!document.queryCommandState(n); } catch (x) { return false; } }, qv = function (n) { try { return document.queryCommandValue(n); } catch (x) { return ''; } };
+          var ff = /wbf-([\w-]+)/.exec(qv('fontName') || '');
+          V.fmtClip = { obj: null, run: { b: st('bold'), i: st('italic'), u: st('underline'), c: rgbHex(qv('foreColor')), h: rgbHex(qv('hiliteColor') || qv('backColor')), f: ff ? ff[1] : '' } };
+          opt.toast && opt.toast('🖌 已複製格式。選取另一段文字按「貼上格式」，或在文字框按右鍵「貼上格式」');
+        };
+        var fps = keep(mk('button', '', '🖌 貼上格式', '把剛剛複製的格式套在反白的文字上')); fps.type = 'button'; fps.style.fontSize = '12px'; fps.style.padding = '0 8px';
+        fps.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation(); var F = V.fmtClip; if (!F) { opt.toast && opt.toast('請先在別的文字上按「🖌 複製格式」'); return; }
+          saveSel(); if (!saved || saved.collapsed) { opt.toast && opt.toast('請先用滑鼠反白要套用格式的文字'); return; }
+          restoreSel(); var R = F.run || {}, st2 = function (n) { try { return !!document.queryCommandState(n); } catch (x) { return false; } };
+          [['bold', R.b], ['italic', R.i], ['underline', R.u]].forEach(function (z) { if (st2(z[0]) !== !!z[1]) cmd(z[0]); });
+          cmd('foreColor', R.c || (F.obj && F.obj.col) || hexOf(getComputedStyle(t).color) || '#111111');
+          cmd('hiliteColor', R.h || 'transparent'); saveSel();
+          function go(ok) { hold = false; restoreSel(); if (ok) { cmd('fontName', R.f ? 'wbf-' + R.f : 'sans-serif'); } saveSel(); }
+          if (R.f && opt.ensureFont) { hold = true; opt.ensureFont(R.f, go); } else go(true);
+        };
         bar.appendChild(r1);
         var r2 = mk('div', 'eal-r'); r2.appendChild(mk('span', 'eal-l', '字色：'));
         ['#111111', '#555555', '#e53935', '#f08c00', '#f5c400', '#16a34a', '#1e63d6', '#8e44ad', '#ff4fa3', '#8b5a2b', '#ffffff'].forEach(function (c) {
@@ -910,6 +931,7 @@ window.WB = (function () {
           ub.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); saveSel(); hold = true; opt.uploadFont(function (f) { hold = false; if (f) { restoreSel(); cmd('fontName', 'wbf-' + f.id); } else restoreSel(); }); };
           r4.appendChild(ub);
         }
+        r4.appendChild(fcp); r4.appendChild(fps);
         bar.appendChild(r4);
         t._hold = function () { return hold; };
         /* 保險：調色盤、字型、吸色這類小視窗被關掉卻沒有選顏色時，編輯狀態不會自己解鎖——按 Esc 或點旁邊一定要能結束編輯 */
