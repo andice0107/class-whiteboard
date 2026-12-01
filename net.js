@@ -80,7 +80,7 @@ window.WBNet = (function () {
     var idx = opt.broker != null ? opt.broker : 0, client = null, queue = [];
     api.broker = idx;
     status('connecting');
-    client = mqtt.connect(BROKERS[idx], { clientId: 'wb_' + Math.random().toString(16).slice(2, 10), clean: true, connectTimeout: 20000, reconnectPeriod: 2000, keepalive: 30 });
+    client = mqtt.connect(BROKERS[idx], { clientId: 'wb_' + Math.random().toString(16).slice(2, 10), clean: true, connectTimeout: 20000, reconnectPeriod: 2000, keepalive: 12 });
     client.on('connect', function () {
       client.subscribe(subs, { qos: 0 }, function () { status('online'); while (queue.length) { var q = queue.shift(); api.send(q[0], q[1]); } });
     });

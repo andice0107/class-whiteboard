@@ -79,9 +79,12 @@
       else joinScreen('找不到這間教室。請確認教室代碼有沒有打錯，或請老師確認教室已經打開。');
     }
     joinT = setTimeout(fail, 15000);
-    pingT = setInterval(function () { if (joined) send({ t: 'ping' }); }, 8000);
+    pingT = setInterval(sendPing, 5000);
     connect.b = b;
   }
+  var lastVk = null;
+  window.__plTest = { stale: function () { lastVk = 'zz'; }, views: 0 };
+  function sendPing() { if (joined) send({ t: 'ping', vk: lastVk || '', bid: V ? V.bid : '', n: V && V.objs ? V.objs.length : 0 }); }
   function send(d) { if (!net) return; d.sid = me.sid; d.cid = me.cid; net.send(d); }
   function onMsg(d) {
     if (d.cid && d.cid !== me.cid && d.t !== 'replaced') return;
@@ -89,8 +92,8 @@
       case 'welcome': if (!joined) { joined = true; clearTimeout(joinT); me.b = connect.b; saveMe(); boardScreen(); } break;
       case 'view':
         if (!joined) { joined = true; clearTimeout(joinT); me.b = connect.b; saveMe(); boardScreen(); }
-        V.load(d.bid, d.objs || []); setMeta(d); needImgs(d.objs || []); break;
-      case 'meta': setMeta(d); break;
+        V.load(d.bid, d.objs || []); lastVk = d.vk; window.__plTest.views++; setMeta(d); needImgs(d.objs || []); break;
+      case 'meta': lastVk = d.vk; setMeta(d); break;
       case 'cd': cdSet(d); break;
       case 'nudge': nudge(); break;
       case 'poll': pollSet(d); break;
@@ -210,7 +213,8 @@
   /* 老師的倒數計時器 */
   var cdS = null, cdEl = null, cdFired = false;
   /* 離開畫布提醒：切到別的分頁／app、鎖螢幕時通知老師；老師可以叫我回來 */
-  document.addEventListener('visibilitychange', function () { if (joined) send({ t: 'away', a: document.hidden ? 1 : 0 }); });
+  document.addEventListener('visibilitychange', function () { if (joined) { send({ t: 'away', a: document.hidden ? 1 : 0 }); if (!document.hidden) setTimeout(sendPing, 300); } });
+  window.addEventListener('online', function () { setTimeout(sendPing, 1500); });
   window.addEventListener('pagehide', function () { if (joined) send({ t: 'away', a: 1 }); });
   var nudgeEl = null;
   function nudge() {
