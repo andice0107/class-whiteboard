@@ -408,10 +408,11 @@ window.WB = (function () {
       }
       var o = V.sel && find(V.sel);
       if (!o || V.tool.mode !== 'select') { sel.innerHTML = ''; sel._id = null; return; }
-      var key = o.id + (o.lk ? 'L' : '') + (opt.onContext ? 'M' : '');
+      var spk = opt.onSpeak && o.txt && /^[tng]$/.test(o.k) && !(o.k === 'g' && o.shape === 'zycell') ? '<i class="spk" data-h="spk" title="唸出這個文字框">🔊</i>' : '';
+      var key = o.id + (o.lk ? 'L' : '') + (opt.onContext ? 'M' : '') + (spk ? 'S' : '');
       if (sel._id !== key) {
-        sel.innerHTML = o.lk ? '<div class="box lk"><i class="lkb" data-h="menu">🔒</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
-          : '<div class="box"><i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
+        sel.innerHTML = o.lk ? '<div class="box lk"><i class="lkb" data-h="menu">🔒</i>' + spk + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
+          : '<div class="box">' + spk + '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
         sel._id = key;
       }
       var b = sel.firstChild;
@@ -616,6 +617,7 @@ window.WB = (function () {
       if (editing === o.id) return;
       e.preventDefault();
       if (h === 'menu') { if (opt.onContext) opt.onContext(o, e.clientX, e.clientY); return; }
+      if (h === 'spk') { if (opt.onSpeak) opt.onSpeak(o); return; }
       if (!h) select(o.id);
       if (o.lk) { if ((o.an || ((o.k === 't' || o.k === 'n' || o.k === 'g') && o.txt && opt.onTextClick)) && !h && e.button === 0 && !V.locked && (!opt.canEdit || opt.canEdit(o))) { var lp = pos(e); lkTap = { id: o.id, pid: e.pointerId, x: lp[0], y: lp[1] }; } return; }
       var p = pos(e), cx = o.x + o.w / 2, cy = o.y + o.h / 2, th = (o.r || 0) * Math.PI / 180;
