@@ -79,21 +79,22 @@
       else joinScreen('找不到這間教室。請確認教室代碼有沒有打錯，或請老師確認教室已經打開。');
     }
     joinT = setTimeout(fail, 15000);
-    pingT = setInterval(sendPing, 5000);
+    pingT = setInterval(sendPing, 3000);
     connect.b = b;
   }
   var lastVk = null;
-  window.__plTest = { stale: function () { lastVk = 'zz'; }, views: 0 };
+  window.__plTest = { stale: function () { lastVk = 'zz'; }, views: 0, drop: 0, dropped: 0, vk: function () { return lastVk; } };
   function sendPing() { if (joined) send({ t: 'ping', vk: lastVk || '', bid: V ? V.bid : '', n: V && V.objs ? V.objs.length : 0 }); }
   function send(d) { if (!net) return; d.sid = me.sid; d.cid = me.cid; net.send(d); }
   function onMsg(d) {
     if (d.cid && d.cid !== me.cid && d.t !== 'replaced') return;
+    if (window.__plTest && window.__plTest.drop > 0 && (d.t === 'view' || d.t === 'meta')) { window.__plTest.drop--; window.__plTest.dropped++; return; }   /* 測試用：模擬漏收 */
     switch (d.t) {
       case 'welcome': if (!joined) { joined = true; clearTimeout(joinT); me.b = connect.b; saveMe(); boardScreen(); } break;
       case 'view':
         if (!joined) { joined = true; clearTimeout(joinT); me.b = connect.b; saveMe(); boardScreen(); }
-        V.load(d.bid, d.objs || []); lastVk = d.vk; window.__plTest.views++; setMeta(d); needImgs(d.objs || []); break;
-      case 'meta': lastVk = d.vk; setMeta(d); break;
+        V.load(d.bid, d.objs || []); lastVk = d.vk; window.__plTest.views++; setMeta(d); needImgs(d.objs || []); sendPing(); break;
+      case 'meta': lastVk = d.vk; setMeta(d); sendPing(); break;
       case 'cd': cdSet(d); break;
       case 'nudge': nudge(); break;
       case 'poll': pollSet(d); break;

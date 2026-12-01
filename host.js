@@ -200,9 +200,17 @@
   function metaKey(v) { return [v.pen, v.note, v.mv, v.title, v.mode, v.end, JSON.stringify(v.vp), bgOf(v.bid), bcOf(v.bid)].join('|'); }
   /* 學生會定時回報「我現在看到的版本」，跟老師端對不上（例如漏收了換頁訊息）就自動補送，不用學生重整 */
   function vkHash(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
-  var resyncAt = {}, miss = {};
+  var resyncAt = {}, miss = {}, acked = {};
+  /* 送出換頁／指派後，學生會馬上回報「收到了」；一下子沒收到回報就立刻再送，不用等下一次定時回報 */
+  function ackWatch(sid, vk, size, tries) {
+    setTimeout(function () {
+      var L = lastSent[sid]; if (!L || L.vk !== vk || acked[sid] === vk || !online[sid] || Date.now() - online[sid] > 15000 || tries >= 3) return;
+      refresh(sid, true, tries + 1);
+    }, 700 + size * 50 + tries * 500);
+  }
   function checkPing(sid, d) {
-    var L = lastSent[sid]; if (d.vk === undefined) return;   /* 舊版學生頁面不會回報，略過 */
+    var L = lastSent[sid]; if (d.vk === undefined) return;
+    if (L && d.vk === L.vk) acked[sid] = d.vk;   /* 舊版學生頁面不會回報，略過 */
     var now = Date.now(), bad = false;
     if (!L) bad = true;
     else if (d.vk !== L.vk) bad = true;
@@ -210,15 +218,17 @@
     else miss[sid] = 0;
     if (bad && (!resyncAt[sid] || now - resyncAt[sid] > 6000)) { resyncAt[sid] = now; miss[sid] = 0; refresh(sid, true); }
   }
-  function refresh(sid, force) {
+  function refresh(sid, force, tries) {
     var st = S.students[sid]; if (!st || !online[sid]) return;
     var v = viewFor(sid), L = lastSent[sid], m = { cid: st.cid, bid: v.bid, pen: v.pen, note: v.note, mv: !!v.mv, title: v.title, mode: v.mode, left: v.end ? Math.max(0, v.end - Date.now()) : null, vp: v.vp, bg: bgOf(v.bid), bc: bcOf(v.bid) };
     var pgx = pgMeta(sid, v); m.pgn = pgx.pgn; m.pgt = pgx.pgt; m.pgf = pgx.pgf;
     var vk = vkHash(v.bid + '|' + genOf(v.bid) + '|' + metaKey(v) + '|' + pgx.pgn + '/' + pgx.pgt + pgx.pgf); m.vk = vk; m.n = (objsOf(v.bid) || []).length;
-    if (force || !L || L.bid !== v.bid || L.gen !== genOf(v.bid)) { m.t = 'view'; m.objs = objsOf(v.bid) || []; net.send(m, sid);
+    var did = 0;
+    if (force || !L || L.bid !== v.bid || L.gen !== genOf(v.bid)) { m.t = 'view'; m.objs = objsOf(v.bid) || []; net.send(m, sid); did = 1 + Math.ceil(JSON.stringify(m.objs).length / 48000);
       if (V && V.bid === v.bid) m.objs.forEach(function (o) { var vs = o.k === 'v' && V.vt[o.id]; if (vs && vs.s === 1) net.send({ t: 'vid', bid: v.bid, id: o.id, cmd: 'play', at: vs.t || 0 }, sid); }); }
-    else if (L.key !== metaKey(v) + '|' + pgx.pgn + '/' + pgx.pgt + pgx.pgf) { m.t = 'meta'; net.send(m, sid); }
+    else if (L.key !== metaKey(v) + '|' + pgx.pgn + '/' + pgx.pgt + pgx.pgf) { m.t = 'meta'; net.send(m, sid); did = 1; }
     lastSent[sid] = { vk: vk, bid: v.bid, gen: genOf(v.bid), key: metaKey(v) + '|' + pgx.pgn + '/' + pgx.pgt + pgx.pgf, pen: v.pen, note: v.note, mv: !!v.mv };
+    if (did) ackWatch(sid, vk, did, tries || 0);
   }
   function refreshAll(force) { Object.keys(S.students).forEach(function (s) { refresh(s, force); }); }
   /* 學生離開畫布提醒 */
@@ -3895,5 +3905,5 @@
   $('b-help').onclick = function () { helpModal('u'); };
 
   idbLoadImgs(function () { idbGet('s', 'S', boot); });
-  window.__wb = { ttsChunks: ttsChunks, TTS: TTS, loadProject: loadProject, projectData: projectData, toast: toast, S: function () { return S; }, V: V, propagateSp: propagateSp, assignPages: assignPages, stepAllPages: stepAllPages, liveGroups: liveGroups, tPick: tPick, renderTask: renderTask };
+  window.__wb = { refreshAll: refreshAll, ttsChunks: ttsChunks, TTS: TTS, loadProject: loadProject, projectData: projectData, toast: toast, S: function () { return S; }, V: V, propagateSp: propagateSp, assignPages: assignPages, stepAllPages: stepAllPages, liveGroups: liveGroups, tPick: tPick, renderTask: renderTask };
 })();
