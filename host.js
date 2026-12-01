@@ -38,8 +38,8 @@
   function idbOpen(cb) {
     if (idb) return cb(idb);
     try {
-      var r = indexedDB.open('wb-imgs', 2);
-      r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('i')) db.createObjectStore('i'); if (!db.objectStoreNames.contains('s')) db.createObjectStore('s'); };
+      var r = indexedDB.open('wb-imgs', 3);
+      r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('i')) db.createObjectStore('i'); if (!db.objectStoreNames.contains('s')) db.createObjectStore('s'); if (!db.objectStoreNames.contains('v')) db.createObjectStore('v'); };
       r.onsuccess = function () { idb = r.result; cb(idb); }; r.onerror = function () { cb(null); };
     } catch (e) { cb(null); }
   }
@@ -396,6 +396,8 @@
       if (!temp) { var nmv = hasMv(bid); if (mvCache[bid] !== nmv) { mvCache[bid] = nmv; refreshAll(); } }
       if (layerBox && !temp) layersDraw();
     },
+    vfUrl: function (id, cb) { vfUrl(id, cb); },
+    vfRelink: function (oid) { vfRelink(oid); },
     onSelect: function (o) { if (o) fmtPick(o); if (pop && pop._obj && (!o || pop._obj !== o.id)) closePop(); if (layerBox) layersDraw(); },
     fonts: function () { return S.fonts || []; },
     uploadFont: function (cb) { fontUpload(cb); },
@@ -884,7 +886,8 @@
       r.appendChild(btn('btn', '🔤 橫式文字', function () { closePop(); addText('', false); }));
       r.appendChild(btn('btn', '↕️ 直式文字', function () { closePop(); addText('', true); }));
       r.appendChild(btn('btn', '🔗 連結', function () { closePop(); addLinkBox(); }));
-      r.appendChild(btn('btn', '🎬 影片', function () { closePop(); addLinkBox(true); }));
+      r.appendChild(btn('btn', '🎬 影片（網址）', function () { closePop(); addLinkBox(true); }));
+      r.appendChild(btn('btn', '🎞 上傳影片檔', function () { closePop(); var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*,.mp4,.mov,.webm'; inp.onchange = function () { if (inp.files[0]) addVideoFile(inp.files[0]); }; inp.click(); }));
       p.appendChild(r);
       p.appendChild(el('div', 'pop-l tag t3', '🖼️ 圖片'));
       r = el('div', 'pop-row');
@@ -1120,8 +1123,9 @@
       ra.appendChild(ai); ra.appendChild(el('span', '', '度'));
       [[-15, '↺15°'], [15, '↻15°'], [90, '↻90°']].forEach(function (a) { ra.appendChild(btn('btn sm', a[1], function () { chg({ r: (((o.r || 0) + a[0]) % 360 + 360) % 360 }); })); });
       if (o.k !== 'n' && o.k !== 'v') ra.appendChild(btn('btn sm' + (o.fx ? ' primary' : ''), '🪞 鏡像', function () { chg({ fx: !o.fx }); }));
-      if (o.k === 'v') m.appendChild(el('div', 'pop-l', o.dr ? '🎬 雲端硬碟影片：直接在影片上按播放。這種影片學生不會跟著同步，學生要自己點播放（先開放下面的開關）。' : '🎬 直接按影片上的播放、暫停或拖時間軸，學生的這部影片會跟著同步。'));
-      if (o.k === 'v') { var spb = btn('btn sm' + (o.sp ? ' primary' : ''), o.sp ? '👩‍🎓 學生可以自己點開播放：開' : '👩‍🎓 學生可以自己點開播放：關', function () { var nv = !o.sp; chg({ sp: nv }); propagateSp(o, nv); }); m.appendChild(spb); m.appendChild(el('div', 'pop-l', '關閉時學生只看到影片的封面圖、不能點；你按播放時學生那邊還是會跟著播放。指派作業前先設好；作業中要進共做畫面才能改學生那一份。')); }
+      if (o.k === 'v' && o.vf) { m.appendChild(el('div', 'pop-l', '🎞 ' + esc(o.vn || '影片檔') + '・' + fmtMB(o.vs || 0) + '・' + (o.sv === 'proj' ? '存在專案裡' : '存在這台電腦'))); m.appendChild(btn('btn sm', '🔁 重新選擇影片檔', function () { closePop(); vfRelink(o.id); })); m.appendChild(el('div', 'pop-l', '這種影片只在你的畫面播放，學生的平板上看到預覽圖。')); }
+      else if (o.k === 'v') m.appendChild(el('div', 'pop-l', o.dr ? '🎬 雲端硬碟影片：直接在影片上按播放。這種影片學生不會跟著同步，學生要自己點播放（先開放下面的開關）。' : '🎬 直接按影片上的播放、暫停或拖時間軸，學生的這部影片會跟著同步。'));
+      if (o.k === 'v' && !o.vf) { var spb = btn('btn sm' + (o.sp ? ' primary' : ''), o.sp ? '👩‍🎓 學生可以自己點開播放：開' : '👩‍🎓 學生可以自己點開播放：關', function () { var nv = !o.sp; chg({ sp: nv }); propagateSp(o, nv); }); m.appendChild(spb); m.appendChild(el('div', 'pop-l', '關閉時學生只看到影片的封面圖、不能點；你按播放時學生那邊還是會跟著播放。指派作業前先設好；作業中要進共做畫面才能改學生那一份。')); }
       if (o.k !== 'v' && o.k !== 's') m.appendChild(btn('mi' + (o.mv ? ' on' : ''), o.mv ? '👩‍🎓 學生可以拖動這個物件：開（按一下關閉）' : '👩‍🎓 學生可以拖動這個物件：關（按一下開放）', function () { chg({ mv: o.mv ? false : true }); }));
       var rz = row();
       rz.appendChild(btn('btn sm', '📄 原頁複製', function () { var n = WB.clone(o); n.id = WB.uid(); n.x += 40; n.y += 40; delete n.lk; closePop(); V.addObj(n); renderTools(); }));
@@ -1982,6 +1986,67 @@
     return m ? { dr: m[1] } : null;
   }
   function addSmart(t) { var y = ytId(t) || driveId(t); if (y) addVideo(y); else addText(t, false); }
+  /* ---------- 上傳影片檔（只在老師這邊播放；學生看到預覽圖） ---------- */
+  var VF_PROJ_MAX = 30 * 1048576, VF_MAX = 150 * 1048576, vfUrls = {};
+  function vfUrl(id, cb) {
+    if (vfUrls[id]) return cb(vfUrls[id]);
+    var d = WB.imgs[id];
+    function done(bl) { if (!bl) return cb(null); vfUrls[id] = URL.createObjectURL(bl); cb(vfUrls[id]); }
+    if (typeof d === 'string' && d.indexOf('data:') === 0) { try { fetch(d).then(function (r) { return r.blob(); }).then(done).catch(function () { cb(null); }); } catch (e) { cb(null); } return; }
+    idbGet('v', id, function (bl) { done(bl && bl.size ? bl : null); });
+  }
+  function vfPoster(file, cb) {   /* 抓影片畫面當預覽圖，順便量出長寬 */
+    var u = URL.createObjectURL(file), v = document.createElement('video'), fin = false;
+    v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+    function end(r) { if (fin) return; fin = true; URL.revokeObjectURL(u); cb(r); }
+    v.onloadedmetadata = function () { try { v.currentTime = Math.min(1, (v.duration || 2) / 4); } catch (e) { end(null); } };
+    v.onseeked = function () {
+      try {
+        var k = Math.min(1, 640 / Math.max(v.videoWidth, 1)), cv = document.createElement('canvas'); cv.width = Math.max(2, Math.round(v.videoWidth * k)); cv.height = Math.max(2, Math.round(v.videoHeight * k));
+        cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); end({ d: cv.toDataURL('image/jpeg', 0.7), w: v.videoWidth, h: v.videoHeight, dur: v.duration });
+      } catch (e) { end(null); }
+    };
+    v.onerror = function () { end(null); }; setTimeout(function () { end(null); }, 15000); v.src = u;
+  }
+  function fmtMB(n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB'; }
+  function addVideoFile(file, replaceId) {
+    if (!file || !(/^video\//.test(file.type) || /\.(mp4|m4v|webm|mov|ogv)$/i.test(file.name))) return toast('這不是影片檔（支援 MP4、WebM、MOV）');
+    if (file.size > VF_MAX) return toast('⚠ 這支影片 ' + fmtMB(file.size) + '，超過上限 150 MB，請先壓縮');
+    function store(mode) {
+      closeModal(); toast('🎬 正在處理影片…', true);
+      vfPoster(file, function (po) {
+        if (!po) { if (!/^video\//.test(file.type)) return toast('這支影片打不開，可能格式不支援（建議用 MP4）'); po = { d: '', w: 1280, h: 720 }; }
+        var vf = replaceId ? (V.find(replaceId) || {}).vf : 'vf' + WB.uid();
+        function put(cb2) { if (mode === 'proj') { var fr = new FileReader(); fr.onload = function () { WB.setImg(vf, fr.result); idbPut('i', vf, fr.result); delete vfUrls[vf]; cb2(); }; fr.readAsDataURL(file); } else { idbPut('v', vf, file); delete WB.imgs[vf]; delete vfUrls[vf]; cb2(); } }
+        put(function () {
+          if (replaceId) { var ro = V.find(replaceId); if (ro) { V.select(replaceId); V.change({ vn: file.name, vs: file.size, sv: mode }); WB.reloadVideo(replaceId); toast('✅ 已重新選好影片', false, true); } return; }
+          var pid = null; if (po.d) { pid = 'im' + WB.uid(); WB.setImg(pid, po.d); idbPut('i', pid, po.d); }
+          var w = 640, ar = po.w / Math.max(po.h, 1); if (ar < 1) w = Math.round(640 * ar * 1.2); var hh = Math.round(w / ar), c = center(w, hh);
+          toSelect(); var vid0 = WB.uid();
+          V.addObj({ id: vid0, vk: vid0, k: 'v', by: 'T', x: c.x, y: c.y, w: w, h: hh, r: 0, fx: false, vf: vf, vn: file.name, vs: file.size, sv: mode, src: pid || undefined });
+          renderTools(); toast('🎬 已加入影片「' + file.name + '」。點播放鍵就能播放，學生那邊看到預覽圖', false, true);
+        });
+      });
+    }
+    if (replaceId) { var ro0 = V.find(replaceId); store(ro0 && ro0.sv === 'proj' && file.size <= VF_PROJ_MAX ? 'proj' : 'pc'); return; }
+    modal(function (box) {
+      box.appendChild(el('h3', '', '🎬 這支影片要怎麼存？'));
+      box.appendChild(el('p', '', '「' + esc(file.name) + '」・' + fmtMB(file.size)));
+      var okProj = file.size <= VF_PROJ_MAX;
+      var b1 = btn('btn' + (okProj ? ' primary' : ''), '📁 存進專案（跟著專案走）', function () { store('proj'); }); b1.style.display = 'block'; b1.style.margin = '6px 0'; if (!okProj) { b1.disabled = true; b1.title = '超過 30 MB 不能存進專案'; } box.appendChild(b1);
+      box.appendChild(el('p', 'hint', okProj ? '換電腦打開專案，影片也在。專案檔會變大。' : '這支影片超過 30 MB，只能選下面的方式。'));
+      var b2 = btn('btn' + (okProj ? '' : ' primary'), '💻 只存在這台電腦的瀏覽器', function () { store('pc'); }); b2.style.display = 'block'; b2.style.margin = '6px 0'; box.appendChild(b2);
+      box.appendChild(el('p', 'hint', '最多 150 MB，不會放進專案檔。換電腦或清除瀏覽器資料後，影片框會提示你重新選一次檔案。'));
+      box.appendChild(el('p', 'hint', '兩種方式都只在你的畫面播放；學生的平板上看到影片的預覽圖。'));
+      var row = el('div', 'modal-btns'); row.appendChild(btn('btn', '取消', closeModal)); box.appendChild(row);
+    });
+  }
+  function vfRelink(oid) {
+    var o = V.find(oid); if (!o) return;
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*,.mp4,.mov,.webm';
+    inp.onchange = function () { var f = inp.files[0]; if (f) { if (o.vn && f.name !== o.vn && !confirm('你選的檔案是「' + f.name + '」，原本是「' + o.vn + '」，要換成這個嗎？')) return; addVideoFile(f, oid); } };
+    inp.click();
+  }
   function addVideo(y) {
     var c = center(640, 360); toSelect();
     var vid0 = WB.uid(); V.addObj({ id: vid0, vk: vid0, k: 'v', by: 'T', x: c.x, y: c.y, w: 640, h: 360, r: 0, fx: false, yt: y.yt, dr: y.dr, st: y.st || 0 });
@@ -2104,7 +2169,8 @@
   $('pdf-in').onchange = function () { importPages(this.files); this.value = ''; };
   $('file-in').onchange = function () { [].forEach.call(this.files, addImageFile); this.value = ''; };
   $('board-host').addEventListener('dragover', function (e) { e.preventDefault(); });
-  $('board-host').addEventListener('drop', function (e) { e.preventDefault(); var dfs = e.dataTransfer.files || []; var pj = [].filter.call(dfs, function (f) { return isProjFile(f); }); if (pj.length) { openProjFile(pj[0]); return; }
+  $('board-host').addEventListener('drop', function (e) { e.preventDefault(); var dfs = e.dataTransfer.files || []; var vfs = [].filter.call(dfs, function (f) { return /^video\//.test(f.type) || /\.(mp4|m4v|webm|mov|ogv)$/i.test(f.name); }); if (vfs.length) { addVideoFile(vfs[0]); return; }
+    var pj = [].filter.call(dfs, function (f) { return isProjFile(f); }); if (pj.length) { openProjFile(pj[0]); return; }
     if (!dfs.length) { var u = (e.dataTransfer.getData('text/uri-list') || '').split('\n')[0].trim(); if (!u) { var m = /<img[^>]+src=["']([^"']+)/i.exec(e.dataTransfer.getData('text/html') || ''); u = m ? m[1] : ''; } if (u) addImageUrl(u); return; } [].forEach.call(dfs, addImageFile); });
   WB.onImg(function () { S.pages.forEach(function (p) { boardChanged('P:' + p.id); }); for (var g in taskThumbs) boardChanged('G:' + g); });
 
@@ -2873,7 +2939,7 @@
   /* ---------- 專案：存檔／開啟 ---------- */
   function projectData() {
     var used = {}, fu = {};
-    S.pages.forEach(function (p) { p.objs.forEach(function (o) { if (o.k === 'i') used[o.src] = WB.imgs[o.src]; if (o.ff) fu[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f) fu[r.f] = 1; }); }); }); });
+    S.pages.forEach(function (p) { p.objs.forEach(function (o) { if (o.k === 'i') used[o.src] = WB.imgs[o.src]; if (o.k === 'v' && o.src && WB.imgs[o.src]) used[o.src] = WB.imgs[o.src]; if (o.k === 'v' && o.vf && o.sv === 'proj' && WB.imgs[o.vf]) used[o.vf] = WB.imgs[o.vf]; if (o.ff) fu[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f) fu[r.f] = 1; }); }); }); });
     var fl = (S.fonts || []).filter(function (f) { return fu[f.id] && WB.imgs[f.id]; });
     fl.forEach(function (f) { used[f.id] = WB.imgs[f.id]; });
     var d = { app: 'class-whiteboard', v: 1, name: S.projName || '', savedAt: new Date().toISOString(), pages: S.pages, imgs: used, fonts: fl, defBc: S.defBc || '' };
@@ -3924,7 +3990,7 @@
     '<h4>👥 學生與分組（上方「👥 學生名單」「📋 任務指派」）</h4><ul><li>「👥 學生」裡的「📋 匯入名單」可以貼上「學號 姓名」，之後點名、分組、學生名單都會顯示名字（名單記在這台電腦）。</li><li>學生名單可以分組（最多 30 人、30 組）、移出學生。</li><li>「任務指派」可以勾選要指派的頁面給各組，設定每組能不能寫、能不能貼便利貼，也能把某一位學生或某一組的畫面投到全班。</li></ul>' +
     '<h4>🔔 通知記錄</h4><p>必跳通知（會記錄、橘點閃，並在畫面上方留一張橘框提示卡，按 ✕ 才消失）有：Google 要求重新連線（卡上有重新連線按鈕）、教室連線中斷／恢復、自動存失敗、全班投票完成、倒數計時到、學號被重複使用。還包括：教室連線中斷／恢復、這台電腦無法自動儲存、Google 雲端快到期、倒數計時和作業時間到、全班投票完成。橘色閃爍光點只在「系統」通知（雲端、連線問題）和「學生狀態」（離開畫布、回來、斷線、進入教室、學號被重複使用、換裝置）出現；一般的畫、移動、改物件只記在「課程」記錄，不閃。「💾 專案」→ 下方「通知記錄」，分「系統」（存專案、雲端、連線問題）和「課程」（課堂操作、物件新增修改刪除）兩類，從這次登入開始記，重新登入會重記。儲存專案這類通知只記錄不跳出；有新通知時「專案」旁會有橘色閃爍光點，打開查看後消失。</p>'+
     '<h4>🔊 唸讀文字框</h4><ul><li>工具欄的「🔊 唸讀」打開後，點文字框（便利貼、圖形裡的字也可以，鎖定的也可以）會唸出框裡全部文字；點兩下進入編輯並反白幾個字，只會唸反白的。不想開功能時，在物件上<b>按右鍵 →「🔊 唸讀這個物件」</b>也能直接唸（鎖定的也可以）。</li><li>唸的時候下方有一條可以<b>拖動</b>的唸讀條（按住 ⠿ 或空白處拖到不擋字的地方）：上句、暫停／繼續、下句、重讀、停止，第二排可以選「從第幾句開始唸」，以及調速度（同一個聲音變快變慢）。暫停後按繼續，會從暫停的地方接著唸（聲音有回報位置時；沒有回報時從那一小段的開頭）。</li><li>唸讀面板裡：「唸出符號與 emoji」預設關閉（不唸 👍★ 這類符號），可以打開；<b>「🔧 讀音修正」</b>可以新增「這個詞→改唸成」的規則，多音字唸錯時用，例如 銀行→銀航，只改聲音，畫面上的字不變。有登入 Google 時，修正表會跟著帳號走。專案檔如果附了讀音修正，打開專案時會自動加進你的修正表，另存專案時也會一起帶走。</li><li><b>選項符號</b>（①②③、（1）、(1)、⑴、⒈、行首的 1. 等編號）預設<b>略過</b>（不唸），要唸題目選項時，在唸讀面板按「選項符號」改成「唸出」。<b>「🔣 編輯符號清單…」</b>可以把內建的符號群組單獨關掉，也可以自己新增符號並選擇略過或唸出。</li></ul>' +
-    '<h4>🎬 影片（YouTube、雲端硬碟）</h4><ul><li>「插入 → 🎬 影片」貼上 YouTube 網址，或 Google 雲端硬碟影片的連結（檔案要設成「知道連結的人都能檢視」，學生才看得到）。直接把連結貼到畫布上也可以。</li><li>YouTube 影片：你播放、暫停，學生會同步。雲端硬碟影片：畫面上直接按播放，學生<b>不會</b>同步，要在影片的右鍵選單打開「學生可以自己點開播放」，學生自己按播放。雲端硬碟的影片剛上傳時可能要等一陣子才能播。</li></ul><h4>🔄 學生沒看到畫面時</h4><ul><li>打開「👥 學生」名單，最上面有「🔄 強制同步」；頁面縮圖的「⋯」選單裡也有「強制同步給所有學生」。按下去會把畫面完整重送給每位在線的學生，約 3 秒後告訴你「都確認收到了」，或點名哪幾位沒有回應（多半是網路中斷或平板休眠，可再按一次，或請他重新整理）。</li><li>你換頁或指派後，系統會自動確認：約 2 秒後跳出「全班 N 位都收到畫面了」，或點名「還沒收到畫面」的學生（學生名單裡那幾位旁邊也會標 ⏳），並持續自動補送，收到了就會消掉。</li><li>平常換頁、指派時，學生漏收會自動在約 1 秒內補送。注意：「作業」模式時，學生看的是指派給他們的頁面，不是你按「顯示這一頁」的那頁。</li></ul><h4>🖌 複製格式（格式刷）</h4><ul><li><b>整個文字框</b>：在文字框上按右鍵 →「🖌 複製格式」，再點另一個文字框，就會把字型、字級、字色、粗斜體底線、底色、行距、對齊套過去，文字內容不變（Esc 取消）。也可以在另一個文字框的右鍵選單按「貼上格式到這個框」。</li><li><b>反白的一段字</b>：編輯文字時反白一段字，按工具條最下面的「🖌 複製格式」；再反白另一段字，按「🖌 貼上格式」。</li><li>預設只複製文字的樣子。勾選「連框線、底色」後，文字框的邊框、便利貼的顏色、圖形的線條與填色也會一起複製（只能複製給同一種物件，大小位置不會動）。</li></ul><h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li><li>字型庫裡按「⬇ 全部下載到這台電腦」會一個一個下載；雲端太忙被擋住的會自動等一下再試，最後會列出沒成功的字型和原因，可以按「只重新下載沒成功的」。</li></ul>' +
+    '<h4>🎬 影片（YouTube、雲端硬碟）</h4><ul><li>「插入 → 🎬 影片」貼上 YouTube 網址，或 Google 雲端硬碟影片的連結（檔案要設成「知道連結的人都能檢視」，學生才看得到）。直接把連結貼到畫布上也可以。</li><li>YouTube 影片：你播放、暫停，學生會同步。雲端硬碟影片：畫面上直接按播放，學生<b>不會</b>同步，要在影片的右鍵選單打開「學生可以自己點開播放」，學生自己按播放。雲端硬碟的影片剛上傳時可能要等一陣子才能播。</li></ul><h4>🎞 上傳影片檔（MP4 等）</h4><ul><li>「插入 → 🎞 上傳影片檔」，或<b>直接把影片檔拖到畫布上</b>（MP4、WebM、MOV，最大 150 MB）。放上畫布後點播放鍵就能播，可以移動、縮放。</li><li>會問你這支影片怎麼存：<b>存進專案</b>（30 MB 內，換電腦開專案影片也在，專案檔會變大）或<b>只存在這台電腦</b>（不放進專案檔，換電腦或清除瀏覽器資料後，影片框會顯示「找不到影片檔」，點一下重新選同一個檔案就好；檔案在雲端硬碟裡也可以選）。</li><li>影片<b>只在你的畫面播放</b>，不會傳給學生；學生的平板上看到影片的預覽圖。要讓學生自己看，請改用雲端硬碟連結或 YouTube。右鍵選單可以重新選擇影片檔。</li></ul><h4>🔄 學生沒看到畫面時</h4><ul><li>打開「👥 學生」名單，最上面有「🔄 強制同步」；頁面縮圖的「⋯」選單裡也有「強制同步給所有學生」。按下去會把畫面完整重送給每位在線的學生，約 3 秒後告訴你「都確認收到了」，或點名哪幾位沒有回應（多半是網路中斷或平板休眠，可再按一次，或請他重新整理）。</li><li>你換頁或指派後，系統會自動確認：約 2 秒後跳出「全班 N 位都收到畫面了」，或點名「還沒收到畫面」的學生（學生名單裡那幾位旁邊也會標 ⏳），並持續自動補送，收到了就會消掉。</li><li>平常換頁、指派時，學生漏收會自動在約 1 秒內補送。注意：「作業」模式時，學生看的是指派給他們的頁面，不是你按「顯示這一頁」的那頁。</li></ul><h4>🖌 複製格式（格式刷）</h4><ul><li><b>整個文字框</b>：在文字框上按右鍵 →「🖌 複製格式」，再點另一個文字框，就會把字型、字級、字色、粗斜體底線、底色、行距、對齊套過去，文字內容不變（Esc 取消）。也可以在另一個文字框的右鍵選單按「貼上格式到這個框」。</li><li><b>反白的一段字</b>：編輯文字時反白一段字，按工具條最下面的「🖌 複製格式」；再反白另一段字，按「🖌 貼上格式」。</li><li>預設只複製文字的樣子。勾選「連框線、底色」後，文字框的邊框、便利貼的顏色、圖形的線條與填色也會一起複製（只能複製給同一種物件，大小位置不會動）。</li></ul><h4>🔤 字型庫與換字型</h4><ul><li>「插入」面板或文字框右鍵選單裡的「🔤 字型庫」可以<b>上傳字型</b>（.ttf .otf .ttc .woff .woff2，沒有大小限制）、<b>📁 批次匯入</b>一整個資料夾（依關鍵字自動勾選，已在字型庫的會跳過；.ttc 會自動拆成裡面每個字型）、<b>匯出備份</b>（單一字型，或「全部匯出成 zip」）、🗑 刪除。字型顯示字型檔內建的中文名稱，每個字型都有範字。</li><li>登入 Google 後，字型會存進你自己的雲端硬碟，換電腦登入就有；雲端字型第一次使用時要下載（大檔會等一下），可以按「⬇ 全部下載到這台電腦」先抓好。沒登入時字型只存在這台電腦的瀏覽器。</li><li>換字型：整個框 → 文字框右鍵選單的「選字型 ▸」（跳出獨立小視窗，點一下套用）；只改幾個字 → 點兩下編輯、反白後按工具列的「選字型 ▾」。用到的字型會跟著專案存檔，也會傳給學生（學生第一次看到會等字型傳完）。</li><li>注音字型要看字型本身：有的打字後自動在字旁出注音，有的需要特殊輸入法。</li><li>字型庫裡按「⬇ 全部下載到這台電腦」會一個一個下載；雲端太忙被擋住的會自動等一下再試，最後會列出沒成功的字型和原因，可以按「只重新下載沒成功的」。</li></ul>' +
     '<h4>✍️ 文字框的行距、底色標記</h4><ul><li>文字框右鍵選單的「行距」可以窄一點、寬一點（預設 1.35 倍），整個框一起調。</li><li>點兩下編輯、反白文字後，工具列的「底色」那排可以替反白的字加上螢光筆底色（有 6 色和自選色），「✕ 去除底色」拿掉。</li></ul>' +
     '<h4>🎨 畫布底色</h4><p>「插入」面板的「畫布底色」可以選頁面底色（10 色或自選）。選好後會問你「只改這一頁」還是「全部頁面（含之後新增）」；選全部之後新增的頁面也會用同一個底色，直到你再改。</p>' +
     '<h4>🗂 我的專案分類</h4><p>「💾 專案」→「我的專案」可以按標題<b>收摺</b>整區或每一組。專案會依名稱自動分到國語、數學、社會技巧、溝通訓練、功能性動作訓練、生活管理、輔助科技運用、其他；每個專案右邊的 🏷 可以手動換類別，也能改回自動歸類。</p>' +

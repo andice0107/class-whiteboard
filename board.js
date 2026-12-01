@@ -39,7 +39,7 @@ window.WB = (function () {
     if (!imgs[id]) return null;
     var im = new Image(); im.onload = function () { imgWait.forEach(function (f) { f(id); }); }; im.src = imgs[id]; imgEls[id] = im; return im;
   }
-  function missingImgs(objs) { var m = {}; objs.forEach(function (o) { if (o.k === 'i' && !imgs[o.src]) m[o.src] = 1; if (o.ff && !imgs[o.ff]) m[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f && !imgs[r.f]) m[r.f] = 1; }); }); }); return Object.keys(m); }
+  function missingImgs(objs) { var m = {}; objs.forEach(function (o) { if ((o.k === 'i' || (o.k === 'v' && o.src)) && !imgs[o.src]) m[o.src] = 1; if (o.ff && !imgs[o.ff]) m[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f && !imgs[r.f]) m[r.f] = 1; }); }); }); return Object.keys(m); }
   var URL_RE = /(https?:\/\/[^\s<>"'，。、；！？）」』]+|www\.[^\s<>"'，。、；！？）」』]+)/g;
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function linkify(t) {
@@ -326,6 +326,19 @@ window.WB = (function () {
           e = document.createElement('div'); e.className = 'wb-obj wb-' + o.k; e.dataset.id = o.id;
           if (o.k === 'i') e.appendChild(document.createElement('img'));
           else if (o.k === 'g') e.appendChild(document.createElement('div')).className = 'wb-svg';
+          else if (o.k === 'v' && o.vf) {
+            /* 上傳的影片檔：老師端用內建播放器播放；學生端看到預覽圖（影片檔不傳給學生） */
+            if (opt.vfUrl) {
+              var vd = document.createElement('video'); vd.controls = true; vd.playsInline = true; vd.preload = 'metadata'; vd.setAttribute('playsinline', ''); vd.onpointerdown = function (ev) { ev.stopPropagation(); }; e.appendChild(vd);
+              var vm = document.createElement('div'); vm.className = 'wb-vmiss'; vm.hidden = true; vm.textContent = '找不到影片檔，點這裡重新選擇：' + (o.vn || ''); vm.onclick = function () { opt.vfRelink && opt.vfRelink(o.id); }; vm.onpointerdown = function (ev) { ev.stopPropagation(); }; e.appendChild(vm);
+              e._vload = function () { opt.vfUrl(o.vf, function (u) { if (u) { vd.src = u; vm.hidden = true; vd.style.display = ''; } else { vm.hidden = false; vd.style.display = 'none'; } }); };
+              e._vload();
+            } else {
+              var vp = document.createElement('div'); vp.className = 'wb-vposter'; vp.textContent = '🎬 老師正在用自己的畫面播放影片'; e.appendChild(vp);
+            }
+            e.appendChild(document.createElement('div')).className = 'wb-vbar';
+            e.lastChild.textContent = '🖐️ 拖這條移動影片';
+          }
           else if (o.k === 'v') {
             var fr = document.createElement('iframe'); fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; fr.allowFullscreen = true;
             if (o.dr) fr.src = 'https://drive.google.com/file/d/' + encodeURIComponent(o.dr) + '/preview';
@@ -358,6 +371,7 @@ window.WB = (function () {
           var bd = e.querySelector('.wb-ibd');
           if (o.bd) { if (!bd) { bd = document.createElement('div'); bd.className = 'wb-ibd'; e.appendChild(bd); } bd.style.border = (o.bw || 4) + 'px solid ' + o.bd; bd.style.borderRadius = o.rd ? o.rd + 'px' : ''; }
           else if (bd) bd.remove(); }
+        else if (o.k === 'v' && o.vf) { var pv = e.querySelector('.wb-vposter'); if (pv) { var ps = imgs[o.src] || ''; if (pv._s !== ps) { pv._s = ps; pv.style.backgroundImage = ps ? 'url(' + ps + ')' : ''; } } }
         else if (o.k === 'v') { e.classList.toggle('sp', !!o.sp); var vc = e.querySelector('.wb-vcover'); if (vc) vc.style.display = (opt.lockVideos && !o.sp && !e._tplay) ? '' : 'none'; /* iframe 不重建，避免影片重新載入 */ }
         else {
           if (o.k === 'g') { var sv = shapeSvg(o); if (e.firstChild._h !== sv) { e.firstChild.innerHTML = sv; e.firstChild._h = sv; } }
@@ -1271,5 +1285,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { ensureFont: ensureFont, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
