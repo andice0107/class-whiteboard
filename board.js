@@ -328,10 +328,13 @@ window.WB = (function () {
           else if (o.k === 'g') e.appendChild(document.createElement('div')).className = 'wb-svg';
           else if (o.k === 'v') {
             var fr = document.createElement('iframe'); fr.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; fr.allowFullscreen = true;
-            fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(o.yt) + '?enablejsapi=1&playsinline=1&rel=0&modestbranding=1' + (o.st ? '&start=' + o.st : '') + '&origin=' + encodeURIComponent(location.origin);
-            fr.onload = function () { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: o.id, channel: 'widget' }), '*'); } catch (x) {} };
+            if (o.dr) fr.src = 'https://drive.google.com/file/d/' + encodeURIComponent(o.dr) + '/preview';
+            else {
+              fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(o.yt) + '?enablejsapi=1&playsinline=1&rel=0&modestbranding=1' + (o.st ? '&start=' + o.st : '') + '&origin=' + encodeURIComponent(location.origin);
+              fr.onload = function () { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: o.id, channel: 'widget' }), '*'); } catch (x) {} };
+            }
             e.appendChild(fr);
-            var cv = document.createElement('div'); cv.className = 'wb-vcover'; cv.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + encodeURIComponent(o.yt) + '/hqdefault.jpg)';
+            var cv = document.createElement('div'); cv.className = 'wb-vcover'; if (!o.dr) cv.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + encodeURIComponent(o.yt) + '/hqdefault.jpg)';
             cv.textContent = '🔒 老師還沒開放播放'; e.appendChild(cv);
             e.appendChild(document.createElement('div')).className = 'wb-vbar';
             e.lastChild.textContent = '🖐️ 拖這條移動影片';
