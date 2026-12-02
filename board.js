@@ -84,6 +84,15 @@ window.WB = (function () {
     var bl = poly([[cx - bw / 2, y], [cx + bw / 2, y]], false); bl.sw = 2; bl.nv = key;
     L.push({ t: 'x', x: cx, y: y + f2 * 0.62, s: m[3], fs: f2, nv: key });
   }
+  /* 弧線箭頭的標示：jt 自訂文字；jn 不顯示；jv（每 1px 代表多少）自動算跨距 */
+  function arcLabel(o) {
+    if (o.jn) return '';
+    if (o.jt) return String(o.jt);
+    if (!o.jv) return '';
+    var v = Math.round(o.w * o.jv * 1e6) / 1e6, d = o.jd || 1, s;
+    if (d > 1 && Math.abs(v * d - Math.round(v * d)) < 1e-3 && Math.abs(v - Math.round(v)) > 1e-6) s = Math.round(v * d) + '/' + d; else s = String(Math.round(v * 1000) / 1000);
+    return (o.jl ? '−' : '+') + s;
+  }
   /* 幾何圖形：在 0..w,0..h 的框內產生點 */
   function shapeGeo(o) {
     var w = o.w, h = o.h, sh = o.shape, L = [];
@@ -96,6 +105,16 @@ window.WB = (function () {
     else if (sh === 'para') poly([[w * 0.25, 0], [w, 0], [w * 0.75, h], [0, h]]);
     else if (sh === 'rhom') poly([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]);
     else if (sh === 'poly') { var n = o.n || 5, pts = []; for (var i = 0; i < n; i++) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; pts.push([w / 2 + Math.cos(a) * w / 2, h / 2 + Math.sin(a) * h / 2]); } poly(pts); }
+    else if (sh === 'arc') {
+      /* 弧線箭頭：兩端在框的底邊（往下的在頂邊），箭頭尖在右端（jl 時在左端） */
+      var dn = !!o.dn, ey = dn ? 0 : h, sx = o.jl ? w : 0, ex = o.jl ? 0 : w, apts = [];
+      for (var aq = 0; aq <= 32; aq++) { var at = aq / 32; apts.push([sx + (ex - sx) * at, ey + (dn ? 1 : -1) * 4 * h * at * (1 - at)]); }
+      poly(apts, false);
+      var atg = Math.atan2(apts[32][1] - apts[29][1], apts[32][0] - apts[29][0]), ahl = Math.max(12, (o.sw || 3) * 4);
+      poly([[ex - ahl * Math.cos(atg - 0.45), ey - ahl * Math.sin(atg - 0.45)], [ex, ey], [ex - ahl * Math.cos(atg + 0.45), ey - ahl * Math.sin(atg + 0.45)]], false);
+      var alb = arcLabel(o);
+      if (alb) { var afs = Math.max(12, Math.min(o.jfs || 30, w / (alb.length * 0.6 + 0.4))); L.push({ t: 'x', x: w / 2, y: dn ? h + afs * 0.75 : -afs * 0.75, s: alb, fs: afs, col: o.sc || '#e03131', halo: true }); }
+    }
     else if (sh === 'line' || sh === 'arrow') {
       var a0 = o.dir === -1 ? [0, h] : [0, 0], a1 = o.dir === -1 ? [w, 0] : [w, h];
       poly([a0, a1], false);
@@ -497,6 +516,7 @@ window.WB = (function () {
       if (o.k !== 'g') return '';
       var gz = V.gz || 40;
       if (o.shape === 'numline' && o.gs) { var rt = o.gs / gz; return rt >= 0.999 ? '數線每一小段 = ' + +rt.toFixed(1) + ' 格' : '1 格 = 數線 ' + +(1 / rt).toFixed(1) + ' 小段'; }
+      if (o.shape === 'arc') return '↷ 跨 ' + +(o.w / gz).toFixed(1) + ' 格';
       if (o.shape !== 'line' && o.shape !== 'arrow') return '';
       var a = o.w <= 1 ? 0 : o.w / gz, b = o.h <= 1 ? 0 : o.h / gz, f = function (v) { return +v.toFixed(1); };
       if (!a || !b) return '📏 長 ' + f(a + b) + ' 格';
@@ -636,7 +656,7 @@ window.WB = (function () {
       G.moved = true; var T;
       if (G.h === 'gmove') {
         var dx = p[0] - G.p[0], dy = p[1] - G.p[1];
-        if (V.bg) { var GG = V.gz / 2; for (var gi in G.origs) { var gq = G.origs[gi]; if (gq.shape === 'line' || gq.shape === 'arrow') GG = V.gz; } dx = Math.round((G.b[0] + dx) / GG) * GG - G.b[0]; dy = Math.round((G.b[1] + dy) / GG) * GG - G.b[1]; }
+        if (V.bg) { var GG = V.gz / 2; for (var gi in G.origs) { var gq = G.origs[gi]; if (gq.shape === 'line' || gq.shape === 'arrow' || gq.shape === 'arc') GG = V.gz; } dx = Math.round((G.b[0] + dx) / GG) * GG - G.b[0]; dy = Math.round((G.b[1] + dy) / GG) * GG - G.b[1]; }
         T = { cx: 0, cy: 0, dx: dx, dy: dy };
       } else if (G.h === 'grot') {
         var a = (Math.atan2(p[1] - G.cy, p[0] - G.cx) - Math.atan2(G.p[1] - G.cy, G.p[0] - G.cx)) * 180 / Math.PI;
@@ -773,8 +793,9 @@ window.WB = (function () {
         var nq = numGrid(Object.assign({}, D.orig, patch), D.h !== 'move');
         for (var nk in nq) patch[nk] = nq[nk];
       } else if (V.bg && D.h !== 'rot' && D.h !== 'nl' && D.h !== 'nr' && !(D.orig.k === 't' && /^(nw|ne|sw|se)$/.test(D.h))) {
-        var G = (D.orig.shape === 'line' || D.orig.shape === 'arrow') ? V.gz : V.gz / 2, sn = function (v) { return Math.round(v / G) * G; };
-        if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
+        var G = (D.orig.shape === 'line' || D.orig.shape === 'arrow' || D.orig.shape === 'arc') ? V.gz : V.gz / 2, sn = function (v) { return Math.round(v / G) * G; };
+        if (D.h === 'move' && D.orig.shape === 'arc') { patch.x = sn(patch.x); patch.y = D.orig.dn ? sn(patch.y) : sn(patch.y + D.orig.h) - D.orig.h; }
+        else if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
         else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar) { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
       }
       var sync = Date.now() - lastSync > 150; if (sync) lastSync = Date.now();
@@ -1235,7 +1256,7 @@ window.WB = (function () {
     }
     function shapeFrom(a, b) {
       var T = V.tool.shape || {}, sh = T.shape || 'rect';
-      if (V.bg && (sh === 'line' || sh === 'arrow')) { var gz = V.gz; a = [Math.round(a[0] / gz) * gz, Math.round(a[1] / gz) * gz]; b = [Math.round(b[0] / gz) * gz, Math.round(b[1] / gz) * gz]; }
+      if (V.bg && (sh === 'line' || sh === 'arrow' || sh === 'arc')) { var gz = V.gz; a = [Math.round(a[0] / gz) * gz, Math.round(a[1] / gz) * gz]; b = [Math.round(b[0] / gz) * gz, Math.round(b[1] / gz) * gz]; }
       var dx = b[0] - a[0], dy = b[1] - a[1];
       if (sh === 'square' || sh === 'circle' || (sh === 'poly' && T.even !== false)) { var m = Math.max(Math.abs(dx), Math.abs(dy)); dx = (dx < 0 ? -1 : 1) * m; dy = (dy < 0 ? -1 : 1) * m; }
       var x = Math.min(a[0], a[0] + dx), y = Math.min(a[1], a[1] + dy), w = Math.abs(dx), h = Math.abs(dy);
@@ -1243,6 +1264,7 @@ window.WB = (function () {
       if (sh === 'poly') o.n = T.n || 5;
       if (sh === 'grid') { o.rows = T.rows || 3; o.cols = T.cols || 3; }
       if (sh === 'line' || sh === 'arrow') o.dir = dx * dy >= 0 ? 1 : -1;
+      if (sh === 'arc') { o.jl = dx < 0; o.fill = false; if (V.bg) o.jv = 1 / V.gz; }
       return o;
     }
     function eraseAt(x, y) {
