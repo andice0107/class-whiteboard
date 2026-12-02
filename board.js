@@ -125,14 +125,14 @@ window.WB = (function () {
       for (tk = 1; tk * ucm / 2 <= h + 0.01; tk++) { var ty = h - tk * ucm / 2, tl2 = tk % 2 === 0 ? 14 : 8; poly([[0, ty], [tl2, ty]], false).sw = 1; }
       poly([[0, h - 18], [18, h - 18], [18, h]], false).sw = 1;
     } else if (sh === 'numline') {
-      var nmin = o.nmin == null ? 0 : o.nmin, nmax = o.nmax == null ? 10 : o.nmax, st = o.st || 1, mg = o.gm != null ? o.gm : w * 0.05, ly = o.gm != null ? 40 * Math.max(1, Math.round(h * 0.4 / 40)) : h * 0.4, fsn = Math.max(12, Math.min(34, h * 0.3));
+      var nmin = o.nmin == null ? 0 : o.nmin, nmax = o.nmax == null ? 10 : o.nmax, st = o.st || 1, mg = o.gm != null ? o.gm : w * 0.05, ly = o.gm != null ? Math.round(h * 0.4) : h * 0.4, fsn = Math.max(12, Math.min(34, h * 0.3));
       if (nmax <= nmin) nmax = nmin + 1;
       poly([[0, ly], [w, ly]], false); poly([[w - 14, ly - 8], [w, ly], [w - 14, ly + 8]], false); poly([[14, ly - 8], [0, ly], [14, ly + 8]], false);
       var cnt = Math.min(60, Math.floor((nmax - nmin) / st + 1e-9));
       for (var ni = 0; ni <= cnt; ni++) {
         var nv = nmin + ni * st, nx = o.gs ? mg + ni * o.gs : mg + (w - 2 * mg) * (nv - nmin) / (nmax - nmin);
         poly([[nx, ly - h * 0.16], [nx, ly + h * 0.16]], false);
-        L.push({ t: 'x', x: nx, y: ly + h * 0.16 + fsn * 0.9, s: String(Math.round(nv * 100) / 100), fs: fsn });
+        if (!o.nh) L.push({ t: 'x', x: nx, y: ly + h * 0.16 + fsn * 0.9, s: String(Math.round(nv * 100) / 100), fs: fsn });
       }
     } else if (sh === 'clock') {
       var ccx = w / 2, ccy = h / 2, CR = Math.min(w, h) / 2, hh = (o.hh == null ? 3 : o.hh) % 12, mm = o.mm == null ? 0 : o.mm, ck, fsc = Math.max(12, CR * 0.2);
@@ -275,7 +275,18 @@ window.WB = (function () {
     /* 背景：'' 空白、'dots' 格點、'grid' 格線（每格 40） */
     V.bg = '';
     V.bc = ''; V.setBc = function (c) { V.bc = okColor(c); bgl.style.backgroundColor = V.bc; dirty = true; };
-    V.setBg = function (b) { V.bg = b || ''; bgl.className = 'wb-bgl' + (V.bg ? ' bg-' + V.bg : ''); dirty = true; };
+    /* 格點／格線可帶間距，例如 'grid:20'（預設 40） */
+    V.gz = 40;
+    V.setBg = function (b) {
+      var bp = String(b || '').split(':'), z = +bp[1];
+      V.bg = bp[0]; V.gz = (V.bg === 'dots' || V.bg === 'grid') && z > 0 ? z : 40;
+      bgl.className = 'wb-bgl' + (V.bg ? ' bg-' + V.bg : '');
+      var gz = V.gz;
+      if (V.bg === 'dots') { var rr = Math.max(0.8, Math.min(2, gz / 12)); bgl.style.backgroundImage = 'radial-gradient(circle,#9aa3b8 ' + rr + 'px,transparent ' + (rr + 0.4) + 'px)'; bgl.style.backgroundSize = gz + 'px ' + gz + 'px'; bgl.style.backgroundPosition = (-gz / 2) + 'px ' + (-gz / 2) + 'px'; }
+      else if (V.bg === 'grid') { bgl.style.backgroundImage = ''; bgl.style.backgroundSize = (gz * 5) + 'px ' + (gz * 5) + 'px,' + (gz * 5) + 'px ' + (gz * 5) + 'px,' + gz + 'px ' + gz + 'px,' + gz + 'px ' + gz + 'px'; bgl.style.backgroundPosition = ''; }
+      else { bgl.style.backgroundImage = ''; bgl.style.backgroundSize = ''; bgl.style.backgroundPosition = ''; }
+      dirty = true;
+    };
     V.setViewport = function (vp) {
       vp = vp || { x: 0, y: 0, z: 1 }; var z = Math.max(1, Math.min(8, +vp.z || 1));
       V.vp = { z: z, x: Math.max(0, Math.min(W - W / z, +vp.x || 0)), y: Math.max(0, Math.min(H - H / z, +vp.y || 0)) };
@@ -419,15 +430,17 @@ window.WB = (function () {
       b.style.left = o.x + 'px'; b.style.top = o.y + 'px'; b.style.width = o.w + 'px'; b.style.height = o.h + 'px';
       b.style.transform = 'rotate(' + (o.r || 0) + 'deg)';
       var lb = b.querySelector('.szl');
-      if (lb) lb.textContent = V.bg ? gridLen(o) || '寬 ' + +(o.w / 40).toFixed(1) + ' 格 × 高 ' + +(o.h / 40).toFixed(1) + ' 格　位置 (' + +(o.x / 40).toFixed(1) + ', ' + +(o.y / 40).toFixed(1) + ')' : '';
+      var gz0 = V.gz || 40;
+      if (lb) lb.textContent = V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
     }
     /* 改物件：final=false 只同步不記上一步 */
     /* 格線背景下的長度：線段、箭頭量幾格長；數線顯示每一小段幾格 */
     function gridLen(o) {
       if (o.k !== 'g') return '';
-      if (o.shape === 'numline' && o.gs) return '數線每一小段 = ' + +(o.gs / 40).toFixed(1) + ' 格　全長 ' + +(o.w / 40).toFixed(1) + ' 格';
+      var gz = V.gz || 40;
+      if (o.shape === 'numline' && o.gs) { var rt = o.gs / gz; return rt >= 0.999 ? '數線每一小段 = ' + +rt.toFixed(1) + ' 格' : '1 格 = 數線 ' + +(1 / rt).toFixed(1) + ' 小段'; }
       if (o.shape !== 'line' && o.shape !== 'arrow') return '';
-      var a = o.w <= 1 ? 0 : o.w / 40, b = o.h <= 1 ? 0 : o.h / 40, f = function (v) { return +v.toFixed(1); };
+      var a = o.w <= 1 ? 0 : o.w / gz, b = o.h <= 1 ? 0 : o.h / gz, f = function (v) { return +v.toFixed(1); };
       if (!a || !b) return '📏 長 ' + f(a + b) + ' 格';
       var hy = Math.hypot(a, b), ex = Math.abs(hy - Math.round(hy)) < 0.001;
       return '📏 長' + (ex ? ' ' : '約 ') + f(hy) + ' 格（橫 ' + f(a) + ' 格、直 ' + f(b) + ' 格）';
@@ -436,9 +449,10 @@ window.WB = (function () {
     function numGrid(o, rescale) {
       var nmin = o.nmin == null ? 0 : o.nmin, nmax = o.nmax == null ? 10 : o.nmax, st = o.st || 1;
       var cnt = Math.max(1, Math.min(60, Math.floor((nmax - nmin) / st + 1e-9)));
-      var gs = (!rescale && o.gs) ? o.gs : 40 * Math.max(1, Math.round((o.w - 80) / cnt / 40));
-      var ly = 40 * Math.max(1, Math.round(o.h * 0.4 / 40));
-      return { gm: 40, gs: gs, w: 80 + cnt * gs, x: Math.round(o.x / 40) * 40, y: Math.round((o.y + ly) / 40) * 40 - ly };
+      var gz = V.gz || 40, gs = o.gs || gz;
+      if (rescale) gs = gs >= gz - 0.01 ? gz * Math.max(1, Math.round((o.w - 80) / cnt / gz)) : gs;
+      var ly = Math.round(o.h * 0.4), sn = function (v) { return Math.round(v * 1000) / 1000; };
+      return { gm: 40, gs: sn(gs), w: sn(80 + cnt * gs), x: sn(Math.round((o.x + 40) / gz) * gz - 40), y: sn(Math.round((o.y + ly) / gz) * gz - ly) };
     }
     V.numGrid = numGrid;
     var dragStart = null;
@@ -451,6 +465,7 @@ window.WB = (function () {
       return n;
     }
     V.change = function (patch) { var o = V.sel && find(V.sel); if (o) change(o, patch, true); };
+    V.changeById = function (id, patch) { var o = find(id); if (o) change(o, patch, true); };
     V.addObj = function (o) { V.objs.push(o); dirty = true; commit([o], []); select(o.id); };
     V.deleteSel = function () { if (V.multi) return V.groupOp('del'); var o = V.sel && find(V.sel); if (!o || o.lk) return; select(null); applyOp(V.objs, { del: [o.id] }); dirty = true; commit([], [o]); };
     /* ---------- 圈選：多個物件一起操作 ---------- */
@@ -563,7 +578,7 @@ window.WB = (function () {
       G.moved = true; var T;
       if (G.h === 'gmove') {
         var dx = p[0] - G.p[0], dy = p[1] - G.p[1];
-        if (V.bg) { var GG = 20; for (var gi in G.origs) { var gq = G.origs[gi]; if (gq.shape === 'numline' || gq.shape === 'line' || gq.shape === 'arrow') GG = 40; } dx = Math.round((G.b[0] + dx) / GG) * GG - G.b[0]; dy = Math.round((G.b[1] + dy) / GG) * GG - G.b[1]; }
+        if (V.bg) { var GG = V.gz / 2; for (var gi in G.origs) { var gq = G.origs[gi]; if (gq.shape === 'line' || gq.shape === 'arrow') GG = V.gz; } dx = Math.round((G.b[0] + dx) / GG) * GG - G.b[0]; dy = Math.round((G.b[1] + dy) / GG) * GG - G.b[1]; }
         T = { cx: 0, cy: 0, dx: dx, dy: dy };
       } else if (G.h === 'grot') {
         var a = (Math.atan2(p[1] - G.cy, p[0] - G.cx) - Math.atan2(G.p[1] - G.cy, G.p[0] - G.cx)) * 180 / Math.PI;
@@ -698,7 +713,7 @@ window.WB = (function () {
         var nq = numGrid(Object.assign({}, D.orig, patch), D.h !== 'move');
         for (var nk in nq) patch[nk] = nq[nk];
       } else if (V.bg && D.h !== 'rot' && D.h !== 'nl' && D.h !== 'nr' && !(D.orig.k === 't' && /^(nw|ne|sw|se)$/.test(D.h))) {
-        var G = (D.orig.shape === 'line' || D.orig.shape === 'arrow') ? 40 : 20, sn = function (v) { return Math.round(v / G) * G; };
+        var G = (D.orig.shape === 'line' || D.orig.shape === 'arrow') ? V.gz : V.gz / 2, sn = function (v) { return Math.round(v / G) * G; };
         if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
         else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar) { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
       }
@@ -1150,7 +1165,7 @@ window.WB = (function () {
     }
     function shapeFrom(a, b) {
       var T = V.tool.shape || {}, sh = T.shape || 'rect';
-      if (V.bg && (sh === 'line' || sh === 'arrow')) { a = [Math.round(a[0] / 40) * 40, Math.round(a[1] / 40) * 40]; b = [Math.round(b[0] / 40) * 40, Math.round(b[1] / 40) * 40]; }
+      if (V.bg && (sh === 'line' || sh === 'arrow')) { var gz = V.gz; a = [Math.round(a[0] / gz) * gz, Math.round(a[1] / gz) * gz]; b = [Math.round(b[0] / gz) * gz, Math.round(b[1] / gz) * gz]; }
       var dx = b[0] - a[0], dy = b[1] - a[1];
       if (sh === 'square' || sh === 'circle' || (sh === 'poly' && T.even !== false)) { var m = Math.max(Math.abs(dx), Math.abs(dy)); dx = (dx < 0 ? -1 : 1) * m; dy = (dy < 0 ? -1 : 1) * m; }
       var x = Math.min(a[0], a[0] + dx), y = Math.min(a[1], a[1] + dy), w = Math.abs(dx), h = Math.abs(dy);
