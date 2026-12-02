@@ -66,7 +66,7 @@ window.WB = (function () {
   function nlKey(v) { return String(Math.round(v * 1e6) / 1e6); }
   function nlDen(o) { var st = o.st || 1; if (o.den) return o.den; if (st >= 1) return 1; var d = Math.round(1 / st); return Math.abs(1 / st - d) < 0.02 ? d : 1; }
   function nlText(o, v) {
-    if (o.lf === 'f' || o.lf === 'm') {
+    if (o.lf === 'f' || o.lf === 'm' || o.lf === 'b') {
       var d = nlDen(o), n = Math.round(v * d);
       if (d > 1 && Math.abs(v * d - n) < 1e-4) {
         if (o.lf === 'm') { var wh = Math.trunc(n / d), rm = Math.abs(n % d); return rm ? (wh ? wh + ' ' : (n < 0 ? '-' : '')) + rm + '/' + d : String(wh); }
@@ -180,18 +180,21 @@ window.WB = (function () {
         poly([[nx, ly - h * 0.16], [nx, tky]], false);
         if (sub > 1 && ni < cnt) for (var sj = 1; sj < sub; sj++) { var sx = NX(nv + st * sj / sub); poly([[sx, ly - h * 0.08], [sx, ly + h * 0.08]], false).sw = Math.max(1, (o.sw || 3) * 0.6); }
         if (o.nh) continue;
-        var lyc = tky + fsn * (o.lf === 'f' || o.lf === 'm' ? 1.3 : 0.9), key = nlKey(nv);
+        var frq = o.lf === 'f' || o.lf === 'm' || o.lf === 'b', lyc = tky + fsn * (frq ? 1.3 : 0.9), key = nlKey(nv), lyu = ly - h * 0.16 - fsn * 0.75;
         if (hidK[key]) {
-          var cw = Math.min(fsn * 1.5, seg * 0.9), chh = fsn * (o.lf === 'f' || o.lf === 'm' ? 2.2 : 1.25);
+          var cw = Math.min(fsn * 1.5, seg * 0.9), chh = fsn * (frq ? 2.2 : 1.25);
+          if (o.lf === 'b') { var cu = poly([[nx - cw / 2, lyu - fsn * 0.6], [nx + cw / 2, lyu - fsn * 0.6], [nx + cw / 2, lyu + fsn * 0.6], [nx - cw / 2, lyu + fsn * 0.6]]); cu.fl = '#ffe066'; cu.col = '#e0a800'; cu.sw = 2; cu.nv = key; L.push({ t: 'x', x: nx, y: lyu, s: '?', fs: fsn * 0.8, col: '#8a6100', nv: key }); }
           var cv = poly([[nx - cw / 2, lyc - chh / 2], [nx + cw / 2, lyc - chh / 2], [nx + cw / 2, lyc + chh / 2], [nx - cw / 2, lyc + chh / 2]]); cv.fl = '#ffe066'; cv.col = '#e0a800'; cv.sw = 2; cv.nv = key;
           L.push({ t: 'x', x: nx, y: lyc, s: '?', fs: fsn * 0.9, col: '#8a6100', nv: key });
           continue;
         }
         nlLabel(L, poly, o, nv, nx, lyc, fsn, key);
+        /* 小數＋分數對照：上面寫小數，下面寫分數 */
+        if (o.lf === 'b') L.push({ t: 'x', x: nx, y: lyu, s: String(Math.round(nv * 1000) / 1000), fs: fsn * 0.85, nv: key, col: '#1864ab' });
       }
       (o.jp || []).forEach(function (J) {
         var ax = NX(J.a), bx = NX(J.b), dn = !!J.dn, dx = bx - ax, ah = Math.min(110, Math.max(18, Math.abs(dx) * 0.35)), col = J.c || '#e03131';
-        var y0 = dn ? tky + fsn * (o.nh ? 0.4 : (o.lf === 'f' || o.lf === 'm' ? 2.6 : 1.7)) : ly - h * 0.16 - 2, sg = dn ? 1 : -1, pts = [];
+        var y0 = dn ? tky + fsn * (o.nh ? 0.4 : (o.lf === 'f' || o.lf === 'm' || o.lf === 'b' ? 2.6 : 1.7)) : ly - h * 0.16 - 2, sg = dn ? 1 : -1, pts = [];
         for (var q = 0; q <= 24; q++) { var tq = q / 24; pts.push([ax + dx * tq, y0 + sg * 4 * ah * tq * (1 - tq)]); }
         var ar = poly(pts, false); ar.col = col; ar.sw = Math.max(2, (o.sw || 3) * 0.9);
         var tg = Math.atan2(pts[24][1] - pts[22][1], pts[24][0] - pts[22][0]), hl = 13;
@@ -538,7 +541,7 @@ window.WB = (function () {
     function nlArcs(nl) {
       var nmin = nl.nmin == null ? 0 : nl.nmin, nmax = nl.nmax == null ? 10 : nl.nmax, st = nl.st || 1, mg = nl.gm != null ? nl.gm : nl.w * 0.05;
       var cnt = Math.max(1, Math.min(60, Math.floor((nmax - nmin) / st + 1e-9))), seg = nl.gs || (nl.w - 2 * mg) * st / Math.max(st, nmax - nmin);
-      var jv = st / seg, den = (nl.lf === 'f' || nl.lf === 'm') && st < 1 ? Math.round(1 / st) : 1;
+      var jv = st / seg, den = (nl.lf === 'f' || nl.lf === 'm' || nl.lf === 'b') && st < 1 ? Math.round(1 / st) : 1;
       var ay = nl.y + (nl.gm != null ? Math.round(nl.h * 0.4) : nl.h * 0.4), out = [];
       V.objs.forEach(function (a) {
         if (a.shape !== 'arc' || !a.jv) return;
