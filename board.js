@@ -356,7 +356,7 @@ window.WB = (function () {
       var bp = String(b || '').split(':'), z = +bp[1], lv = +bp[2];
       V.bg = bp[0]; V.gz = (V.bg === 'dots' || V.bg === 'grid') && z > 0 ? z : 40;
       V.glv = lv >= 1 && lv <= 6 ? Math.round(lv) : 3;
-      var GC = [null, ['#f1f3f8', '#dadfe9', '#c5cbd8'], ['#ebeef4', '#ced4e1', '#afb6c7'], ['#e6e9f1', '#c3cada', '#9aa3b8'], ['#d6dbe6', '#a9b2c6', '#7f899f'], ['#c2c9d8', '#8f99b0', '#626d86'], ['#aab3c6', '#6f7a93', '#465069']][V.glv];
+      var GC = [null, ['#e3e7f1', '#b5bfd3', '#8b97b1'], ['#d7dde9', '#9da9c3', '#6f7c99'], ['#cdd3e3', '#8795b5', '#56627f'], ['#b9c1d5', '#6b7a9c', '#414c68'], ['#a3adc6', '#54627f', '#2f3850'], ['#8b97b1', '#3f4a63', '#1f2638']][V.glv];
       bgl.className = 'wb-bgl' + (V.bg ? ' bg-' + V.bg : '');
       var gz = V.gz;
       if (V.bg === 'dots') { var rr = Math.max(0.8, Math.min(2, gz / 12)); bgl.style.backgroundImage = 'radial-gradient(circle,' + GC[2] + ' ' + rr + 'px,transparent ' + (rr + 0.4) + 'px)'; bgl.style.backgroundSize = gz + 'px ' + gz + 'px'; bgl.style.backgroundPosition = (-gz / 2) + 'px ' + (-gz / 2) + 'px'; }
