@@ -534,10 +534,29 @@ window.WB = (function () {
     }
     V.numGrid = numGrid;
     var dragStart = null;
+    /* 數線改了每格／大小：屬於它的弧線箭頭重算「每 1px 代表多少」，上面的 +2 會變成 +20 */
+    function nlArcs(nl) {
+      var nmin = nl.nmin == null ? 0 : nl.nmin, nmax = nl.nmax == null ? 10 : nl.nmax, st = nl.st || 1, mg = nl.gm != null ? nl.gm : nl.w * 0.05;
+      var cnt = Math.max(1, Math.min(60, Math.floor((nmax - nmin) / st + 1e-9))), seg = nl.gs || (nl.w - 2 * mg) * st / Math.max(st, nmax - nmin);
+      var jv = st / seg, den = (nl.lf === 'f' || nl.lf === 'm') && st < 1 ? Math.round(1 / st) : 1;
+      var ay = nl.y + (nl.gm != null ? Math.round(nl.h * 0.4) : nl.h * 0.4), out = [];
+      V.objs.forEach(function (a) {
+        if (a.shape !== 'arc' || !a.jv) return;
+        var mine = a.nl === nl.id;
+        if (!a.nl) { var ey = a.dn ? a.y : a.y + a.h; mine = Math.abs(ey - ay) < 1 && a.x >= nl.x - 1 && a.x + a.w <= nl.x + nl.w + 1; if (!mine && a.dn) mine = ey > ay && ey - ay < nl.h * 1.6 + 60 && a.x >= nl.x - 1 && a.x + a.w <= nl.x + nl.w + 1; }
+        if (!mine || (Math.abs(a.jv - jv) < 1e-9 && (a.jd || 1) === den && a.nl === nl.id)) return;
+        var b = {}; for (var k in a) b[k] = a[k]; b.jv = jv; b.jd = den; b.nl = nl.id; out.push([a, b]);
+      });
+      return out;
+    }
     function change(o, patch, final, orig, noSend) {
       var n = {}; for (var k in o) n[k] = o[k]; for (var k2 in patch) n[k2] = patch[k2];
       var i = V.objs.indexOf(o); V.objs[i] = n; dirty = true;
-      if (final) { var before = orig || o; if (opt.onOp) { hist().push({ add: [n], rem: [before] }); opt.onOp(V.bid, { del: [n.id], add: [n] }); } }
+      if (final) {
+        var before = orig || o, adds = [n], rems = [before];
+        if (n.shape === 'numline') nlArcs(n).forEach(function (pr) { var j = V.objs.indexOf(pr[0]); if (j >= 0) { V.objs[j] = pr[1]; adds.push(pr[1]); rems.push(pr[0]); } });
+        if (opt.onOp) { hist().push({ add: adds, rem: rems }); opt.onOp(V.bid, { del: adds.map(function (q) { return q.id; }), add: adds }); }
+      }
       else if (opt.onOp && !noSend) opt.onOp(V.bid, { del: [n.id], add: [n] }, true);
       opt.onSelect && V.sel === n.id && opt.onSelect(n);
       return n;
