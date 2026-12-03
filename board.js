@@ -586,7 +586,7 @@ window.WB = (function () {
     stage.appendChild(bgl); stage.appendChild(layer); stage.appendChild(base); stage.appendChild(top); stage.appendChild(vlayer); stage.appendChild(sel); host.appendChild(stage);
     var bctx = base.getContext('2d'), tctx = top.getContext('2d');
     var V = { objs: [], bid: null, tool: { mode: 'pen', color: '#111', width: 4 }, editable: false, hist: {} };
-    var scale = 1, dpr = 1, dirty = true, lives = {}, mine = null, erasing = null, shaping = null, zooming = null, lasso = null, lassoPid = null, lassoBase = null;
+    var scale = 1, dpr = 1, dirty = true, lives = {}, mine = null, erasing = null, shaping = null, zooming = null, lasso = null, lassoPid = null, lassoBase = null, lassoRect = false;
     V.vp = { x: 0, y: 0, z: 1 };
     function S_() { return scale * V.vp.z; }
     function applyVp() {
@@ -1103,6 +1103,8 @@ window.WB = (function () {
     }
     var lastSync = 0;
     function addHeld(e) { var k = V.addKey || 'shift'; return k === 'shift' ? e.shiftKey : k === 'ctrl' ? e.ctrlKey : k === 'meta' ? e.metaKey : k === 'alt' ? e.altKey : false; }
+    /* 圈選形狀：V.selShape＝'free' 不規則／'rect' 矩形；按住 V.selAlt 那個鍵就暫時用另一種 */
+    function rectSel(e) { var k = V.selAlt || 'alt', held = k === 'shift' ? e.shiftKey : k === 'ctrl' ? e.ctrlKey : k === 'meta' ? e.metaKey : k === 'alt' ? e.altKey : false; return (V.selShape === 'rect') !== !!held; }
     function onDown(e) {
       if (opt.mergedSelect && V.tool.mode === 'select' && V.editable && !V.locked && addHeld(e) && !(e.target.dataset && /^(g?(nw|ne|sw|se|rot|menu)|gmenu)$/.test(e.target.dataset.h || ''))) {
         e.preventDefault();
@@ -1116,7 +1118,7 @@ window.WB = (function () {
           V.setMulti(base);
         } else {
           if (V.sel) select(null);
-          lassoBase = base; lasso = [ap[0], ap[1]]; lassoPid = e.pointerId;
+          lassoBase = base; lasso = [ap[0], ap[1]]; lassoPid = e.pointerId; lassoRect = rectSel(e);
           try { stage.setPointerCapture(e.pointerId); } catch (x) {}
         }
         return;
@@ -1133,7 +1135,7 @@ window.WB = (function () {
           var pp = pos(e), so = strokeAt(pp[0], pp[1]);
           e.preventDefault();
           if (so) { V.setMulti([so.id]); groupDown(e, 'gmove'); return; }
-          V.setMulti(null); lasso = [pp[0], pp[1]]; lassoPid = e.pointerId;
+          V.setMulti(null); lasso = [pp[0], pp[1]]; lassoPid = e.pointerId; lassoRect = rectSel(e);
           try { stage.setPointerCapture(e.pointerId); } catch (x) {}
         }
         return;
@@ -1170,7 +1172,7 @@ window.WB = (function () {
     var lkTap = null, nvTap = null, compDraw = null;
     function onMove(e) {
       if (gdrag && e.pointerId === gdrag.id) return groupMove(e);
-      if (lassoPid != null && e.pointerId === lassoPid) { var lp = pos(e), ln = lasso.length; if (Math.abs(lasso[ln - 2] - lp[0]) + Math.abs(lasso[ln - 1] - lp[1]) >= 3) lasso.push(lp[0], lp[1]); dirty = true; return; }
+      if (lassoPid != null && e.pointerId === lassoPid) { var lp = pos(e), ln = lasso.length; if (lassoRect) { if (Math.abs(lasso[0] - lp[0]) + Math.abs(lasso[1] - lp[1]) >= 3) lasso = [lasso[0], lasso[1], lp[0], lasso[1], lp[0], lp[1], lasso[0], lp[1]]; } else if (Math.abs(lasso[ln - 2] - lp[0]) + Math.abs(lasso[ln - 1] - lp[1]) >= 3) lasso.push(lp[0], lp[1]); dirty = true; return; }
       if (opt.mergedSelect && !dragStart && V.tool.mode === 'select' && e.pointerType === 'mouse' && !e.buttons) {
         var hp = pos(e), onObj = e.target.closest && e.target.closest('.wb-obj,.wb-sel i');
         stage.style.cursor = !onObj && strokeAt(hp[0], hp[1]) ? 'pointer' : '';
