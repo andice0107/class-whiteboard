@@ -840,9 +840,9 @@ window.WB = (function () {
       if (best) { pt.x = best.x; pt.y = best.y; }
     }
     /* 線段端點互相吸住：找離 P 最近的別條線的端點 */
-    function lineSnap(P, exId) {
+    function lineSnap(P, exId, exList) {
       var M = 16, best = null;
-      V.objs.forEach(function (q) { if (q.id === exId || q.hd || !isLine(q)) return; lineEnds(q).forEach(function (e) { var d = Math.hypot(e[0] - P[0], e[1] - P[1]); if (d < M && (!best || d < best.d)) best = { d: d, p: e }; }); });
+      V.objs.forEach(function (q) { if (q.id === exId || q.hd || !isLine(q) || (exList && exList.indexOf(q.id) >= 0)) return; lineEnds(q).forEach(function (e) { var d = Math.hypot(e[0] - P[0], e[1] - P[1]); if (d < M && (!best || d < best.d)) best = { d: d, p: e }; }); });
       return best;
     }
     function lineMagnet(O, pt) {
@@ -1298,12 +1298,39 @@ window.WB = (function () {
         patch = { r: Math.round(((ra % 360) + 360) % 360 * 10) / 10 };
       } else if (D.h === 'lp0' || D.h === 'lp1') {
         /* 拖線段的一個端點：另一端不動（像圓規一樣可以轉方向），靠近別條線的端點會吸住接起來 */
-        var LE = lineEnds(D.orig), lmi = D.h === 'lp1' ? 1 : 0, lfx = LE[1 - lmi], lnp = [p[0], p[1]], lsn = lineSnap(lnp, D.orig.id);
+        var LE = lineEnds(D.orig), lmi = D.h === 'lp1' ? 1 : 0, lfx = LE[1 - lmi], lnp = [p[0], p[1]];
+        /* 按住 Alt（Mac：Option）拖接點：和這個端點接著的線一起動（各自另一端不動） */
+        if (D.jk === undefined) {
+          D.jk = null;
+          if (e.altKey) {
+            var jl = []; V.objs.forEach(function (q) { if (q.id === D.orig.id || q.hd || q.lk || !isLine(q) || (opt.canEdit && !opt.canEdit(q))) return; var F = lineEnds(q); for (var k = 0; k < 2; k++) if (Math.hypot(F[k][0] - LE[lmi][0], F[k][1] - LE[lmi][1]) < 1.5) { jl.push({ o: q, k: k }); return; } });
+            if (jl.length) { D.jk = jl; D.kids = jl.map(function (z) { return z.o; }); opt.onHint && opt.onHint('🔗 接點一起拖動（' + (jl.length + 1) + ' 條線）'); }
+          }
+        }
+        var lsn = lineSnap(lnp, D.orig.id, D.jk ? D.jk.map(function (z) { return z.o.id; }) : null);
         /* 固定的那一端如果和別條線接著：夾角吸到整數度（接近 15° 的倍數再吸過去），長度不變 */
         var ljo = null; V.objs.forEach(function (q) { if (ljo || q.id === D.orig.id || q.hd || !isLine(q)) return; var F = lineEnds(q); for (var k = 0; k < 2; k++) if (Math.hypot(F[k][0] - lfx[0], F[k][1] - lfx[1]) < 1.5) { ljo = F[1 - k]; return; } });
         /* 方向接近水平或垂直（3° 以內）就先吸正，延長出去一定沿著水平線、垂直線走 */
         var lab = Math.atan2(lnp[1] - lfx[1], lnp[0] - lfx[0]) * 180 / Math.PI, lax = Math.round(lab / 90) * 90, lLen = Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]);
-        if (lsn) lnp = lsn.p.slice();
+        if (D.jk && !lsn) {
+          /* 一起拖接點：每條線的另一端都當成支點，方向接近水平／垂直就鎖住那個座標，讓每條線都保持正；
+             只鎖住一個方向時，沿著那條線找讓夾角是整數度的位置 */
+          var jq = lnp.slice(), jfix = [lfx].concat(D.jk.map(function (z) { return lineEnds(z.o)[1 - z.k]; })), jX = null, jY = null;
+          jfix.forEach(function (F) { var a = Math.atan2(jq[1] - F[1], jq[0] - F[0]) * 180 / Math.PI, ax = Math.round(a / 90) * 90; if (Math.abs(a - ax) <= 3) { if (ax % 180 === 0) { if (jY == null) jY = F[1]; } else if (jX == null) jX = F[0]; } });
+          if (jX != null && jY != null) lnp = [jX, jY];
+          else if (jX != null || jY != null) {
+            var jp = jX != null ? [jX, jq[1]] : [jq[0], jY], jdone = false;
+            if (ljo) {
+              var jr = Math.atan2(ljo[1] - lfx[1], ljo[0] - lfx[0]), jc = Math.atan2(jp[1] - lfx[1], jp[0] - lfx[0]), jd = (jc - jr) * 180 / Math.PI; while (jd > 180) jd -= 360; while (jd < -180) jd += 360;
+              var j15 = Math.round(jd / 15) * 15, jdeg = Math.abs(jd - j15) <= 3 ? j15 : Math.round(jd), jan = jr + jdeg * Math.PI / 180, cs = Math.cos(jan), sn2 = Math.sin(jan), tt = null;
+              if (jX != null && Math.abs(cs) > 1e-6) tt = (jX - lfx[0]) / cs; else if (jY != null && Math.abs(sn2) > 1e-6) tt = (jY - lfx[1]) / sn2;
+              if (tt != null && tt > 4) { var ip = [lfx[0] + tt * cs, lfx[1] + tt * sn2]; if (Math.hypot(ip[0] - jp[0], ip[1] - jp[1]) < 40) { lnp = ip; jdone = true; } }
+            }
+            if (!jdone) { if (V.bg) { if (jX != null) jp[1] = Math.round(jp[1] / V.gz) * V.gz; else jp[0] = Math.round(jp[0] / V.gz) * V.gz; } lnp = jp; }
+          }
+          else if (V.bg) lnp = [Math.round(jq[0] / V.gz) * V.gz, Math.round(jq[1] / V.gz) * V.gz];
+        }
+        else if (lsn) lnp = lsn.p.slice();
         else if (Math.abs(lab - lax) <= 3) {
           if (V.bg) { var lst = Math.abs(lfx[0] / V.gz - Math.round(lfx[0] / V.gz)) < 0.01 && Math.abs(lfx[1] / V.gz - Math.round(lfx[1] / V.gz)) < 0.01 ? V.gz : V.gz / 2; lLen = Math.max(lst, Math.round(lLen / lst) * lst); }
           var lrad = lax * Math.PI / 180; lnp = [lfx[0] + Math.round(Math.cos(lrad)) * lLen, lfx[1] + Math.round(Math.sin(lrad)) * lLen];
@@ -1319,6 +1346,7 @@ window.WB = (function () {
         else { if (Math.abs(lnp[0] - lfx[0]) < 6) lnp[0] = lfx[0]; if (Math.abs(lnp[1] - lfx[1]) < 6) lnp[1] = lfx[1]; }
         if (Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]) < 4) return;
         patch = lmi ? lineFrom(lfx, lnp) : lineFrom(lnp, lfx);
+        if (D.jk) { var jns = Date.now() - lastSync > 150; D.jk.forEach(function (z) { var kq = find(z.o.id); if (!kq) return; var F0 = lineEnds(z.o); change(kq, z.k ? lineFrom(F0[0], lnp) : lineFrom(lnp, F0[1]), false, null, !jns); }); }
       } else if ((D.orig.k === 't' || D.orig.shape === 'tframe') && /^[nsew]$/.test(D.h)) {
         /* 文字框的邊中間控制點：只改框的大小，字不動 */
         var ddx2 = p[0] - D.cx, ddy2 = p[1] - D.cy, cc = Math.cos(-D.th), ss = Math.sin(-D.th), lx3 = ddx2 * cc - ddy2 * ss, ly3 = ddx2 * ss + ddy2 * cc;
