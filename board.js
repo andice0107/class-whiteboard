@@ -736,7 +736,8 @@ window.WB = (function () {
         var f = V.objs[i]; if (f.shape !== 'tframe' || f.hd || f.r) continue;
         if (cx < f.x || cx > f.x + f.w || cy < f.y || cy > f.y + f.h) continue;
         var cw = f.w / (f.cols || 5), ch = f.h / (f.rows || 2), ci = Math.min((f.cols || 5) - 1, Math.floor((cx - f.x) / cw)), cj = Math.min((f.rows || 2) - 1, Math.floor((cy - f.y) / ch));
-        pt.x = Math.round((f.x + (ci + 0.5) * cw - O.w / 2) * 100) / 100; pt.y = Math.round((f.y + (cj + 0.5) * ch - O.h / 2) * 100) / 100; return;
+        var dn = Math.round(Math.min(cw, ch) * 0.76 * 100) / 100; pt.w = dn; pt.h = dn;
+        pt.x = Math.round((f.x + (ci + 0.5) * cw - dn / 2) * 100) / 100; pt.y = Math.round((f.y + (cj + 0.5) * ch - dn / 2) * 100) / 100; return;
       }
     }
     function frMagnet(O, pt) {
@@ -1099,7 +1100,7 @@ window.WB = (function () {
         var lx = dx * c - dy * s2, ly = dx * s2 + dy * c;
         var ox = -sx * D.orig.w / 2, oy = -sy * D.orig.h / 2;
         var mn = D.orig.k === 'g' ? 2 : 30, w = Math.max(mn, sx * (lx - ox)), hh = Math.max(mn, sy * (ly - oy));
-        if (D.orig.k === 'i' || D.orig.k === 't' || D.orig.ar || (D.orig.k === 'g' && (D.orig.shape === 'square' || D.orig.shape === 'circle'))) { var k = Math.max(w / D.orig.w, hh / D.orig.h); w = D.orig.w * k; hh = D.orig.h * k; }
+        if (D.orig.k === 'i' || D.orig.k === 't' || D.orig.ar || (D.orig.k === 'g' && (D.orig.shape === 'square' || D.orig.shape === 'circle' || D.orig.shape === 'tframe'))) { var k = Math.max(w / D.orig.w, hh / D.orig.h); w = D.orig.w * k; hh = D.orig.h * k; }
         var mx = ox + sx * w / 2, my = oy + sy * hh / 2, c2 = Math.cos(D.th), s3 = Math.sin(D.th);
         var ncx = D.cx + mx * c2 - my * s3, ncy = D.cy + mx * s3 + my * c2;
         patch = { x: Math.round(ncx - w / 2), y: Math.round(ncy - hh / 2), w: Math.round(w), h: Math.round(hh) };
@@ -1114,9 +1115,9 @@ window.WB = (function () {
         if (D.h === 'move' && /^(compass|carc|angle|fpie)$/.test(D.orig.shape)) { var Gc = V.gz; patch.x = Math.round((patch.x + D.orig.w / 2) / Gc) * Gc - D.orig.w / 2; patch.y = Math.round((patch.y + D.orig.h / 2) / Gc) * Gc - D.orig.h / 2; }
         else if (D.h === 'move' && D.orig.shape === 'arc') { patch.x = sn(patch.x); patch.y = D.orig.dn ? sn(patch.y) : sn(patch.y + D.orig.h) - D.orig.h; }
         else if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
-        else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar) { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
+        else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar && D.orig.shape !== 'tframe') { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
       }
-      if (D.orig.shape === 'tframe' && D.h !== 'move' && D.h !== 'rot' && patch.w) {
+      if (D.orig.shape === 'tframe' && /^[nsew]$/.test(D.h) && patch.w) {
         /* 數位框架：拉邊或角＝增減格子數，格子大小不變 */
         var tcs = D.orig.w / (D.orig.cols || 5), tco = Math.max(1, Math.min(20, Math.round(patch.w / tcs))), tro = Math.max(1, Math.min(10, Math.round(patch.h / tcs)));
         var tW = Math.round(tco * tcs * 100) / 100, tH = Math.round(tro * tcs * 100) / 100;
@@ -1124,11 +1125,11 @@ window.WB = (function () {
       }
       if (D.h === 'move') frMagnet(D.orig, patch);
       var sync = Date.now() - lastSync > 150; if (sync) lastSync = Date.now();
-      if (D.h === 'move' && D.orig.shape === 'tframe') {
-        /* 搬框架時，框裡的圓片一起走 */
+      if (D.orig.shape === 'tframe' && (D.h === 'move' || /^(nw|ne|sw|se)$/.test(D.h))) {
+        /* 搬框架時，框裡的圓片一起走；拉角落等比例縮放時，圓片跟著變大變小、留在原來那一格 */
         if (!D.kids) D.kids = tfKids(D.orig, V.objs).filter(function (q) { return !q.lk; });
-        var kdx = patch.x - D.orig.x, kdy = patch.y - D.orig.y;
-        D.kids.forEach(function (k0) { var kq = find(k0.id); if (kq) change(kq, { x: k0.x + kdx, y: k0.y + kdy }, false, null, !sync); });
+        var kk2 = (patch.w || D.orig.w) / D.orig.w, nfx = patch.x, nfy = patch.y, ncs = (patch.w || D.orig.w) / (D.orig.cols || 5), nd = Math.round(ncs * 0.76 * 100) / 100;
+        D.kids.forEach(function (k0) { var kq = find(k0.id); if (!kq) return; var kcx = nfx + (k0.x + k0.w / 2 - D.orig.x) * kk2, kcy = nfy + (k0.y + k0.h / 2 - D.orig.y) * kk2, dd2 = D.h === 'move' ? k0.w : nd; change(kq, { x: Math.round((kcx - dd2 / 2) * 100) / 100, y: Math.round((kcy - dd2 / 2) * 100) / 100, w: dd2, h: dd2 }, false, null, !sync); });
       }
       D.o = change(o, patch, false, null, !sync);
     }
