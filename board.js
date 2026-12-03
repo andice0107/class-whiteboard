@@ -125,6 +125,27 @@ window.WB = (function () {
     if (dm === 'b') { var R0 = Math.min(w, h / 1.32) / 2, k = (o.on === 'min' || o.ga) ? 1.2 : 1, R = R0 / k; return { R: R, cx: w / 2, cy: R0, D: [w * 0.12, R0 * 2 + h * 0.04, w * 0.76, Math.max(20, h - R0 * 2 - h * 0.06)] }; }
     return { R: Math.min(w, h) / 2, cx: w / 2, cy: h / 2, D: null };
   }
+
+  /* ── 數位教具：數字方塊（平面／立體）、自訂長方體、連結方塊、展開數字卡 ── */
+  var B10_COL = { 1: '#f08c00', 10: '#1c7ed6', 100: '#2f9e44', 1000: '#7950f2' };
+  var B10_DX = 0.42, B10_DY = 0.32;
+  function shade(hex, f) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return hex;
+    var n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    function t(c) { return Math.max(0, Math.min(255, Math.round(f > 0 ? c + (255 - c) * f : c * (1 + f)))); }
+    return '#' + ((1 << 24) + (t(r) << 16) + (t(g) << 8) + t(b)).toString(16).slice(1);
+  }
+  function b10Dims(u, d3) {
+    if (!d3) return u === 100 ? [10, 10, 0] : u === 10 ? [10, 1, 0] : [1, 1, 0];
+    return u === 1000 ? [10, 10, 10] : u === 100 ? [10, 10, 1] : u === 10 ? [1, 10, 1] : [1, 1, 1];
+  }
+  /* 方塊的幾何：U＝一小格邊長；前面那一面左上角在 (0, c*dy) */
+  function b10Box(o) {
+    var a = o.a || 1, b = o.b || 1, c = o.shape === 'lcube' ? 1 : (o.c || 0), U = o.w / (a + B10_DX * c);
+    return { a: a, b: b, c: c, U: U, dx: B10_DX * U, dy: B10_DY * U, fy: c * B10_DY * U };
+  }
+  function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
+  function pvcDigits(v) { v = Math.max(0, Math.round(+v || 0)); var s = String(v), out = []; for (var i = 0; i < s.length; i++) { var pl = Math.pow(10, s.length - 1 - i); if (+s[i] || s.length === 1) out.push([+s[i], pl]); } return out; }
   function compHinge(o) { return Math.max(70, o.w * 0.42); }
   function circPts(cx, cy, R, a0, a1, n) { var out = []; for (var i = 0; i <= n; i++) { var a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); } return out; }
   /* 幾何圖形：在 0..w,0..h 的框內產生點 */
@@ -149,6 +170,38 @@ window.WB = (function () {
       else poly([[w / 2, h / 2]].concat(circPts(w / 2, h / 2, PR, -90 - half, -90 + half, Math.max(6, Math.ceil(half / 3)))));
       var fpt = frText(o);
       if (fpt) { var kr = fn >= fd ? 0 : (half >= 90 ? 0.45 : 0.62), chord = fn >= fd ? PR : 2 * PR * kr * Math.sin(Math.min(Math.PI / 2, half * Math.PI / 180)); frLabel(L, poly, fpt, w / 2, h / 2 - PR * kr, Math.max(10, Math.min(PR * 0.22, chord * 0.42 / Math.max(1, fpt.length * 0.3))), '#fff'); }
+    }
+    else if (sh === 'b10' || sh === 'lcube') {
+      var BX = b10Box(o), U = BX.U, A = BX.a, Bq = BX.b, C = BX.c, dx = BX.dx, dy = BX.dy, fy = BX.fy, fc0 = o.fc || B10_COL[o.u] || '#f08c00';
+      var ln = function (pts, col, sw) { var it = poly(pts, false); it.col = col; it.sw = sw; return it; };
+      var edge = shade(fc0, -0.45), grid = shade(fc0, 0.55);
+      var fr = poly([[0, fy], [A * U, fy], [A * U, fy + Bq * U], [0, fy + Bq * U]]); fr.fl = fc0; fr.col = edge; fr.sw = 1.5;
+      if (C > 0) {
+        var tp = poly([[0, fy], [A * U, fy], [A * U + C * dx, fy - C * dy], [C * dx, fy - C * dy]]); tp.fl = shade(fc0, 0.3); tp.col = edge; tp.sw = 1.5;
+        var rs = poly([[A * U, fy], [A * U + C * dx, fy - C * dy], [A * U + C * dx, fy - C * dy + Bq * U], [A * U, fy + Bq * U]]); rs.fl = shade(fc0, -0.22); rs.col = edge; rs.sw = 1.5;
+      }
+      if (sh === 'b10') {
+        var gw = U >= 6 ? 1 : 0.6, i2;
+        for (i2 = 1; i2 < A; i2++) { ln([[i2 * U, fy], [i2 * U, fy + Bq * U]], grid, gw); if (C) ln([[i2 * U, fy], [i2 * U + C * dx, fy - C * dy]], grid, gw); }
+        for (i2 = 1; i2 < Bq; i2++) { ln([[0, fy + i2 * U], [A * U, fy + i2 * U]], grid, gw); if (C) ln([[A * U, fy + i2 * U], [A * U + C * dx, fy - C * dy + i2 * U]], grid, gw); }
+        for (i2 = 1; i2 < C; i2++) { ln([[i2 * dx, fy - i2 * dy], [A * U + i2 * dx, fy - i2 * dy]], grid, gw); ln([[A * U + i2 * dx, fy - i2 * dy], [A * U + i2 * dx, fy - i2 * dy + Bq * U]], grid, gw); }
+      } else {
+        /* 連結方塊：正面、側面各一個凹洞 */
+        var hole = shade(fc0, -0.35), hp = [], hs = [], k2;
+        for (k2 = 0; k2 < 24; k2++) { var an = k2 / 24 * Math.PI * 2, cxh = 0.5 + 0.26 * Math.cos(an), cyh = 0.5 + 0.26 * Math.sin(an); hp.push([cxh * U, fy + cyh * U]); hs.push([U + cxh * dx, fy - cxh * dy + cyh * U]); }
+        var h1 = poly(hp); h1.fl = hole; h1.col = 'none'; var h2 = poly(hs); h2.fl = shade(hole, -0.2); h2.col = 'none';
+      }
+    }
+    else if (sh === 'pvc') {
+      /* 展開數字卡：合起來是一張 555；展開是 500／50／5 一張疊一張 */
+      var DG = pvcDigits(o.v == null ? 0 : o.v), PC = { 1: '#e8590c', 10: '#1971c2', 100: '#2b8a3e', 1000: '#6741d9' }, rows = o.ex ? DG.length : 1, rh = h / rows;
+      var mxl = DG.length ? String(DG[0][0] * DG[0][1]).length : 1, sv = String(Math.max(0, Math.round(+o.v || 0)));
+      var fsv = Math.min(rh * 0.62, w * 0.84 / Math.max(1, o.ex ? mxl : sv.length) / 0.6), cw = fsv * 0.6, rx = w / 2 + (mxl - 1) * cw / 2 + cw / 2;
+      for (var ri = 0; ri < rows; ri++) {
+        var cr0 = poly([[0, ri * rh], [w, ri * rh], [w, (ri + 1) * rh], [0, (ri + 1) * rh]]); cr0.fl = '#ffffff'; cr0.col = '#495057'; cr0.sw = 2;
+        var tx = o.ex ? String(DG[ri][0] * DG[ri][1]) : sv;
+        for (var ci = 0; ci < tx.length; ci++) { var pl = Math.pow(10, tx.length - 1 - ci); L.push({ t: 'x', x: rx - (tx.length - ci) * cw + cw / 2, y: (ri + 0.5) * rh, s: tx[ci], fs: fsv, col: o.ex ? (PC[DG[ri][1]] || '#111') : (PC[pl] || '#111') }); }
+      }
     }
     else if (sh === 'angle') {
       /* 角度工具：頂點在中心，a1、a2 是兩條邊的方向（逆時針、0° 朝右） */
@@ -585,7 +638,7 @@ window.WB = (function () {
         e.classList.toggle('sel', V.sel === o.id);
         e.classList.toggle('mine', !!(opt.canEdit && opt.canEdit(o)));
         e.classList.toggle('lk', !!o.lk);
-        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass)$/.test(o.shape));
+        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube)$/.test(o.shape));
         e.classList.toggle('hd', !!o.hd && !!opt.showHidden); e.style.display = (o.hd && !opt.showHidden) ? 'none' : '';
         if (o.k === 'i') { var im = e.firstChild, src = imgs[o.src] || ''; if (o.an) gifRender(e, o, im, src); else if (im.getAttribute('src') !== src) { if (src) im.src = src; else im.removeAttribute('src'); } e.classList.toggle('loading', !src);
           var cr = o.cr, st = im.style;
@@ -646,10 +699,25 @@ window.WB = (function () {
       xhPlace(o, b);
       var lb = b.querySelector('.szl');
       var gz0 = V.gz || 40;
-      if (lb) lb.textContent = V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
+      if (lb) lb.textContent = (o.shape === 'b10' || o.shape === 'lcube') ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
     }
     /* 分數條碰到別的分數條會吸過去（接在左右或上下）；分數圓靠近別的分數圓時圓心會對齊 */
+    /* 數字方塊、連結方塊：同一種（平面／立體、同樣小格大小）靠近時正面貼齊（左右接、上下疊） */
+    function blkMagnet(O, pt) {
+      if ((O.shape !== 'b10' && O.shape !== 'lcube') || O.r) return;
+      var M = 16, best = null, BO = b10Box(O), ow = BO.a * BO.U, oh = BO.b * BO.U, ofy = pt.y + BO.fy;
+      V.objs.forEach(function (q) {
+        if (q.id === O.id || q.hd || q.r || (q.shape !== 'b10' && q.shape !== 'lcube')) return;
+        var BQ = b10Box(q); if ((q.shape === 'lcube') !== (O.shape === 'lcube') || (!BQ.c) !== (!BO.c) || Math.abs(BQ.U - BO.U) > 1) return;
+        var qx = q.x, qy = q.y + BQ.fy, qw = BQ.a * BQ.U, qh = BQ.b * BQ.U, c = [];
+        [qy, qy + qh - oh].forEach(function (ty) { if (Math.abs(ofy - ty) < M) { c.push([Math.abs(pt.x - (qx + qw)) + Math.abs(ofy - ty), qx + qw, ty]); c.push([Math.abs(pt.x + ow - qx) + Math.abs(ofy - ty), qx - ow, ty]); } });
+        [qx, qx + qw - ow].forEach(function (tx) { if (Math.abs(pt.x - tx) < M) { c.push([Math.abs(ofy - (qy + qh)) + Math.abs(pt.x - tx), tx, qy + qh]); c.push([Math.abs(ofy + oh - qy) + Math.abs(pt.x - tx), tx, qy - oh]); } });
+        c.forEach(function (z) { if (z[0] < M && (!best || z[0] < best.d)) best = { d: z[0], x: z[1], y: z[2] - BO.fy }; });
+      });
+      if (best) { pt.x = Math.round(best.x * 100) / 100; pt.y = Math.round(best.y * 100) / 100; }
+    }
     function frMagnet(O, pt) {
+      blkMagnet(O, pt);
       if (O.shape !== 'fbar' && O.shape !== 'fpie') return;
       var M = 16, best = null;
       V.objs.forEach(function (q) {
@@ -682,6 +750,7 @@ window.WB = (function () {
       if (o.k !== 'g') return '';
       var gz = V.gz || 40;
       if (o.shape === 'numline' && o.gs) { var rt = o.gs / gz; return rt >= 0.999 ? '數線每一小段 = ' + +rt.toFixed(1) + ' 格' : '1 格 = 數線 ' + +(1 / rt).toFixed(1) + ' 小段'; }
+      if (o.shape === 'b10' || o.shape === 'lcube') return '🔢 ' + b10Val(o);
       if (o.shape === 'arc') return '↷ 跨 ' + +(o.w / gz).toFixed(1) + ' 格';
       if (o.shape === 'compass' || o.shape === 'carc') return '⟟ 半徑 ' + +(o.w / 2 / gz).toFixed(2) + ' 格';
       if (o.shape !== 'line' && o.shape !== 'arrow') return '';
@@ -731,6 +800,13 @@ window.WB = (function () {
     V.change = function (patch) { var o = V.sel && find(V.sel); if (o) change(o, patch, true); };
     V.changeById = function (id, patch) { var o = find(id); if (o) change(o, patch, true); };
     V.addObj = function (o) { V.objs.push(o); dirty = true; commit([o], []); select(o.id); };
+    /* 一次拿掉一些物件、放上另一些（拆開／合起來），算同一步，可以上一步復原 */
+    V.swapObjs = function (rem, add) {
+      if (!rem.length && !add.length) return;
+      V.setMulti(null); select(null);
+      applyOp(V.objs, { del: rem.map(function (o) { return o.id; }) }); add.forEach(function (o) { V.objs.push(o); }); dirty = true; commit(add, rem);
+      if (add.length === 1) select(add[0].id); else if (add.length) V.setMulti(add.map(function (o) { return o.id; }));
+    };
     V.addObjs = function (list) { list.forEach(function (o) { V.objs.push(o); }); dirty = true; commit(list, []); if (list.length === 1) select(list[0].id); };
     V.deleteSel = function () { if (V.multi) return V.groupOp('del'); var o = V.sel && find(V.sel); if (!o || o.lk) return; select(null); applyOp(V.objs, { del: [o.id] }); dirty = true; commit([], [o]); };
     /* ---------- 圈選：多個物件一起操作 ---------- */
@@ -1652,5 +1728,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
