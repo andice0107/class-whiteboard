@@ -153,7 +153,7 @@ window.WB = (function () {
     return [a0, a1].map(function (q) { var lx = (o.fx ? w - q[0] : q[0]) - w / 2, ly = q[1] - h / 2; return [o.x + w / 2 + lx * c - ly * sn, o.y + h / 2 + lx * sn + ly * c]; });
   }
   /* 由起點 T、終點 H 算回線段的位置大小 */
-  function lineFrom(T, H) { var dx = H[0] - T[0], dy = H[1] - T[1], r2 = function (v) { return Math.round(v * 100) / 100; }; return { x: r2(Math.min(T[0], H[0])), y: r2(Math.min(T[1], H[1])), w: r2(Math.max(1, Math.abs(dx))), h: r2(Math.max(1, Math.abs(dy))), r: 0, fx: dx < 0, dir: dy >= 0 ? 1 : -1 }; }
+  function lineFrom(T, H) { var dx = H[0] - T[0], dy = H[1] - T[1], r2 = function (v) { return Math.round(v * 10000) / 10000; }; return { x: r2(Math.min(T[0], H[0])), y: r2(Math.min(T[1], H[1])), w: r2(Math.max(1, Math.abs(dx))), h: r2(Math.max(1, Math.abs(dy))), r: 0, fx: dx < 0, dir: dy >= 0 ? 1 : -1 }; }
   function isLine(o) { return o && o.k === 'g' && (o.shape === 'line' || o.shape === 'arrow'); }
   /* 和別條線端點接起來的地方：[{ j: 接點, a: 這條線另一端, b: 那條線另一端, q: 那條線 }] */
   function lineJoints(o, objs) {
@@ -1278,7 +1278,16 @@ window.WB = (function () {
       } else if (D.h === 'lp0' || D.h === 'lp1') {
         /* 拖線段的一個端點：另一端不動（像圓規一樣可以轉方向），靠近別條線的端點會吸住接起來 */
         var LE = lineEnds(D.orig), lmi = D.h === 'lp1' ? 1 : 0, lfx = LE[1 - lmi], lnp = [p[0], p[1]], lsn = lineSnap(lnp, D.orig.id);
+        /* 固定的那一端如果和別條線接著：夾角吸到整數度（接近 15° 的倍數再吸過去），長度不變 */
+        var ljo = null; V.objs.forEach(function (q) { if (ljo || q.id === D.orig.id || q.hd || !isLine(q)) return; var F = lineEnds(q); for (var k = 0; k < 2; k++) if (Math.hypot(F[k][0] - lfx[0], F[k][1] - lfx[1]) < 1.5) { ljo = F[1 - k]; return; } });
         if (lsn) lnp = lsn.p.slice();
+        else if (ljo) {
+          var lref = Math.atan2(ljo[1] - lfx[1], ljo[0] - lfx[0]), lcur = Math.atan2(lnp[1] - lfx[1], lnp[0] - lfx[0]), lrel = (lcur - lref) * 180 / Math.PI;
+          while (lrel > 180) lrel -= 360; while (lrel < -180) lrel += 360;
+          var l15 = Math.round(lrel / 15) * 15, ldeg = Math.abs(lrel - l15) <= 2 ? l15 : Math.round(lrel), lL = Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]);
+          if (V.bg) lL = Math.max(V.gz / 2, Math.round(lL / (V.gz / 2)) * (V.gz / 2));
+          var lan = lref + ldeg * Math.PI / 180; lnp = [lfx[0] + lL * Math.cos(lan), lfx[1] + lL * Math.sin(lan)];
+        }
         else if (V.bg) lnp = [Math.round(lnp[0] / V.gz) * V.gz, Math.round(lnp[1] / V.gz) * V.gz];
         else { if (Math.abs(lnp[0] - lfx[0]) < 6) lnp[0] = lfx[0]; if (Math.abs(lnp[1] - lfx[1]) < 6) lnp[1] = lfx[1]; }
         if (Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]) < 4) return;
