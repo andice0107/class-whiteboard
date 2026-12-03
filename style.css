@@ -727,3 +727,8 @@ body.student .wb-v video{pointer-events:none!important}
 .selecting .wb-obj.shit svg *{pointer-events:visiblePainted}
 .wb-sel .xh{background:#ffd43b;cursor:grab}
 .wb-sel .xh.cdraw{background:#69db7c;width:calc(26px * var(--inv,1));height:calc(26px * var(--inv,1))}
+/* 右鍵選單分類區塊 */
+.msec{display:flex;flex-direction:column;gap:6px}
+.msec+.msec{margin-top:4px}
+.msec>.pop-l.tag{margin:6px 0 2px;font-size:16px}
+.pop-l.tag.t0{background:#f1f3f5;border-color:#868e96}
