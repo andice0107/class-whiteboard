@@ -147,6 +147,18 @@ window.WB = (function () {
   function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
   /* 數位框架裡的圓片：圓心落在框內的都算 */
   function tfKids(f, objs) { return (objs || []).filter(function (q) { if (q.shape !== 'ctr' || q.hd) return false; var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; }); }
+  /* 數位卡片：1～9 橘、10～99 藍、100～999 綠、1000 以上紫 */
+  function ncCol(v) { v = Math.abs(v); return v >= 1000 ? '#7048e8' : v >= 100 ? '#2f9e44' : v >= 10 ? '#1c7ed6' : '#f08c00'; }
+  function ncTxt(v) { v = Math.round(+v || 0); var s = String(Math.abs(v)); if (s.length >= 4) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ','); return (v < 0 ? '−' : '') + s; }
+  /* 切分規則：10、100、1000 → 10 張小一級；2～9 → 一張張 1；其他超過 10 → 最大的整十／整百／整千一張＋剩下的一張 */
+  function ncSplit(v) {
+    var a = Math.abs(v), sg = v < 0 ? -1 : 1, out = [], i;
+    if (a <= 1) return [];
+    if (a < 10) { for (i = 0; i < a; i++) out.push(sg); return out; }
+    var p = Math.pow(10, String(a).length - 1);
+    if (a === p) { for (i = 0; i < 10; i++) out.push(sg * p / 10); return out; }
+    return [sg * p, sg * (a - p)];
+  }
   function pvcDigits(v) { v = Math.max(0, Math.round(+v || 0)); var s = String(v), out = []; for (var i = 0; i < s.length; i++) { var pl = Math.pow(10, s.length - 1 - i); if (+s[i] || s.length === 1) out.push([+s[i], pl]); } return out; }
   function compHinge(o) { return Math.max(70, o.w * 0.42); }
   function circPts(cx, cy, R, a0, a1, n) { var out = []; for (var i = 0; i <= n; i++) { var a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); } return out; }
@@ -202,6 +214,12 @@ window.WB = (function () {
       for (var tj = 1; tj < TR; tj++) { var tl2 = poly([[0, tj * tch], [w, tj * tch]], false); tl2.col = '#adb5bd'; tl2.sw = 2; }
       if (TC === 10 || (TC > 5 && TC % 5 === 0)) for (var t5 = 5; t5 < TC; t5 += 5) { var tl3 = poly([[t5 * tcw, 0], [t5 * tcw, h]], false); tl3.col = o.sc || '#1f2333'; tl3.sw = tbw * 0.6; }
       var tfo = poly([[0, 0], [w, 0], [w, h], [0, h]]); tfo.col = o.sc || '#1f2333'; tfo.sw = tbw; tfo.fl = 'none';
+    }
+    else if (sh === 'ncard') {
+      var nr = Math.min(w, h) * 0.12, ncp = [], nq = [[w - nr, nr, -90], [w - nr, h - nr, 0], [nr, h - nr, 90], [nr, nr, 180]];
+      nq.forEach(function (c) { ncp = ncp.concat(circPts(c[0], c[1], nr, c[2], c[2] + 90, 5)); });
+      var nc0 = poly(ncp); nc0.fl = o.fc || ncCol(o.v || 0); nc0.col = shade(o.fc || ncCol(o.v || 0), -0.3); nc0.sw = 1.5;
+      var nt = ncTxt(o.v || 0); L.push({ t: 'x', x: w / 2, y: h / 2, s: nt, fs: Math.min(h * 0.5, w * 0.86 / Math.max(1, nt.length) / 0.56), col: '#ffffff' });
     }
     else if (sh === 'ctr') { var cc0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); cc0.fl = o.fc || '#f08c00'; cc0.col = shade(o.fc || '#f08c00', -0.25); cc0.sw = 1.5; }
     else if (sh === 'pvc') {
@@ -740,8 +758,20 @@ window.WB = (function () {
         pt.x = Math.round((f.x + (ci + 0.5) * cw - dn / 2) * 100) / 100; pt.y = Math.round((f.y + (cj + 0.5) * ch - dn / 2) * 100) / 100; return;
       }
     }
+    function ncMagnet(O, pt) {
+      if (O.shape !== 'ncard' || O.r) return;
+      var M = 14, best = null;
+      V.objs.forEach(function (q) {
+        if (q.id === O.id || q.shape !== 'ncard' || q.hd || q.r || Math.abs(q.h - O.h) > 1) return;
+        var c = [];
+        if (Math.abs(pt.y - q.y) < M) { c.push([Math.abs(pt.x - (q.x + q.w)), q.x + q.w, q.y]); c.push([Math.abs(pt.x + O.w - q.x), q.x - O.w, q.y]); }
+        if (Math.abs(pt.x - q.x) < M) { c.push([Math.abs(pt.y - (q.y + q.h)), q.x, q.y + q.h]); c.push([Math.abs(pt.y + O.h - q.y), q.x, q.y - O.h]); }
+        c.forEach(function (z) { if (z[0] < M && (!best || z[0] < best.d)) best = { d: z[0], x: z[1], y: z[2] }; });
+      });
+      if (best) { pt.x = best.x; pt.y = best.y; }
+    }
     function frMagnet(O, pt) {
-      blkMagnet(O, pt); ctrMagnet(O, pt);
+      blkMagnet(O, pt); ctrMagnet(O, pt); ncMagnet(O, pt);
       if (O.shape !== 'fbar' && O.shape !== 'fpie') return;
       var M = 16, best = null;
       V.objs.forEach(function (q) {
@@ -1771,5 +1801,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
