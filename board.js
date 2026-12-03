@@ -698,7 +698,7 @@ window.WB = (function () {
         e.style.transform = 'rotate(' + (o.r || 0) + 'deg)' + (o.fx ? ' scaleX(-1)' : '');
         e.classList.toggle('sel', V.sel === o.id);
         e.classList.toggle('mine', !!(opt.canEdit && opt.canEdit(o)));
-        e.classList.toggle('lk', !!o.lk);
+        e.classList.toggle('lk', !!o.lk); e.classList.toggle('csrc', !!o.cs && !o.lk);
         e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube|ctr|pvd)$/.test(o.shape));
         e.classList.toggle('hd', !!o.hd && !!opt.showHidden); e.style.display = (o.hd && !opt.showHidden) ? 'none' : '';
         if (o.k === 'i') { var im = e.firstChild, src = imgs[o.src] || ''; if (o.an) gifRender(e, o, im, src); else if (im.getAttribute('src') !== src) { if (src) im.src = src; else im.removeAttribute('src'); } e.classList.toggle('loading', !src);
@@ -748,9 +748,9 @@ window.WB = (function () {
       var o = V.sel && find(V.sel);
       if (!o || V.tool.mode !== 'select') { sel.innerHTML = ''; sel._id = null; return; }
       var spk = opt.onSpeak && o.txt && /^[tng]$/.test(o.k) && !(o.k === 'g' && o.shape === 'zycell') ? '<i class="spk" data-h="spk" title="唸出這個文字框">🔊</i>' : '';
-      var key = o.id + (o.lk ? 'L' : '') + (opt.onContext ? 'M' : '') + (spk ? 'S' : '');
+      var key = o.id + (o.lk ? 'L' : '') + (o.ls ? 'Z' : '') + (o.cs ? 'C' : '') + (opt.onContext ? 'M' : '') + (spk ? 'S' : '');
       if (sel._id !== key) {
-        sel.innerHTML = o.lk ? '<div class="box lk"><i class="lkb" data-h="menu">🔒</i>' + spk + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
+        sel.innerHTML = (o.lk || o.ls || o.cs) ? '<div class="box lk' + (o.lk ? '' : o.cs ? ' cs' : ' ls') + '"><i class="lkb" data-h="menu">' + (o.lk ? '🔒' : o.cs ? '♾️' : '📐') + '</i>' + spk + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
           : '<div class="box">' + spk + '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' || o.shape === 'tframe' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + (o.shape === 'angle' ? '<i class="h xh" data-h="ag1" title="拖這裡轉動一條邊"></i><i class="h xh" data-h="ag2" title="拖這裡轉動另一條邊"></i>' : '') + (o.shape === 'clock' ? '<i class="h xh ckh" data-h="ckh" title="拖時針"></i><i class="h xh ckm" data-h="ckm" title="拖分針"></i><i class="h xh cks" data-h="cks" title="拖秒針"></i>' : '') + (o.shape === 'compass' ? '<i class="h xh cpen" data-h="cpen" title="拖筆尖：改半徑（不會畫線）"></i><i class="h xh cdraw" data-h="cdraw" title="拖這個把手轉圈：畫出圓或弧"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
         sel._id = key;
       }
@@ -895,7 +895,7 @@ window.WB = (function () {
       if (add.length === 1) select(add[0].id); else if (add.length) V.setMulti(add.map(function (o) { return o.id; }));
     };
     V.addObjs = function (list) { list.forEach(function (o) { V.objs.push(o); }); dirty = true; commit(list, []); if (list.length === 1) select(list[0].id); };
-    V.deleteSel = function () { if (V.multi) return V.groupOp('del'); var o = V.sel && find(V.sel); if (!o || o.lk) return; select(null); applyOp(V.objs, { del: [o.id] }); dirty = true; commit([], [o]); };
+    V.deleteSel = function () { if (V.multi) return V.groupOp('del'); var o = V.sel && find(V.sel); if (!o || o.lk || o.cs) return; select(null); applyOp(V.objs, { del: [o.id] }); dirty = true; commit([], [o]); };
     /* ---------- 圈選：多個物件一起操作 ---------- */
     V.multi = null;
     var DEF_FS = { t: 36, n: 28, g: 32 };
@@ -1019,7 +1019,9 @@ window.WB = (function () {
     V.setMulti = function (ids) { ids = expand(ids); V.multi = ids && ids.length ? ids : null; sel._id = null; dirty = true; opt.onMulti && opt.onMulti(V.multi ? V.multi.length : 0); };
     V.groupOp = function (kind, val) {
       var list = members(); if (!list.length) return;
-      var b = groupBox(list), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, locked = list.some(function (o) { return o.lk; });
+      var b = groupBox(list), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, locked = list.some(function (o) { return o.lk || o.cs; });
+      if ((kind === 'rot' || kind === 'flip' || kind === 'scale' || kind === 'color') && list.some(function (o) { return o.ls; })) { opt.onHint && opt.onHint('📐 圈到的物件裡有「只鎖大小樣式」的，只能移動；要先解除才能縮放、旋轉或改顏色'); return; }
+      if (kind === 'ls' || kind === 'cs') { var fl = list.filter(function (o) { return kind === 'ls' || o.k !== 's'; }); groupCommit(fl.map(function (o) { var n = clone(o); if (val) n[kind] = true; else delete n[kind]; return n; }), fl); sel._id = null; return; }
       if (kind === 'grp') { if (list.length < 2) return; var gid = 'G' + uid(); groupCommit(list.map(function (o) { var n = clone(o); n.gp = gid; return n; }), list); return; }
       if (kind === 'ungrp') { groupCommit(list.filter(function (o) { return o.gp; }).map(function (o) { var n = clone(o); delete n.gp; return n; }), list.filter(function (o) { return o.gp; })); return; }
       if (kind === 'mv') { groupCommit(list.filter(function (o) { return o.k !== 's' && o.k !== 'v'; }).map(function (o) { var n = clone(o); if (val) n.mv = true; else delete n.mv; return n; }), list.filter(function (o) { return o.k !== 's' && o.k !== 'v'; })); return; }
@@ -1027,7 +1029,7 @@ window.WB = (function () {
       if (kind === 'hide') { groupCommit(list.filter(function (o) { return o.k !== 's'; }).map(function (o) { var n = clone(o); if (val) n.hd = true; else delete n.hd; return n; }), list.filter(function (o) { return o.k !== 's'; })); return; }
       if (kind === 'dup') {
         var gmap = {};
-        var cp = list.map(function (o) { var n = xform(o, { cx: 0, cy: 0, dx: 40, dy: 40 }); n.id = uid(); delete n.lk; if (o.gp) { gmap[o.gp] = gmap[o.gp] || ('G' + uid()); n.gp = gmap[o.gp]; } return n; });
+        var cp = list.map(function (o) { var n = xform(o, { cx: 0, cy: 0, dx: 40, dy: 40 }); n.id = uid(); delete n.lk; delete n.cs; if (o.gp) { gmap[o.gp] = gmap[o.gp] || ('G' + uid()); n.gp = gmap[o.gp]; } return n; });
         cp.forEach(function (n) { V.objs.push(n); }); dirty = true; commit(cp, []); V.setMulti(cp.map(function (n) { return n.id; })); return;
       }
       if (locked) return opt.onLockedHint && opt.onLockedHint();
@@ -1041,7 +1043,8 @@ window.WB = (function () {
     function groupDown(e, h) {
       if (h === 'gmenu') { if (opt.onGroupMenu) opt.onGroupMenu(e.clientX, e.clientY); return; }
       var list = members(); if (!list.length) return;
-      if (V.locked || list.some(function (o) { return o.lk; })) {
+      if (h !== 'gmove' && h !== 'gmenu' && !V.locked && !list.some(function (o) { return o.lk || o.cs; }) && list.some(function (o) { return o.ls; })) { opt.onHint && opt.onHint('📐 圈到的物件裡有「只鎖大小樣式」的，只能移動，不能縮放或旋轉'); return; }
+      if (V.locked || list.some(function (o) { return o.lk || o.cs; })) {
         /* 鎖住時不能拖動：但「點一下」要能取消多選，或改選底下那一個物件 */
         if (h !== 'gmove') { opt.onLockedHint && opt.onLockedHint(); return; }
         if (e.button !== 0) return;
@@ -1150,6 +1153,16 @@ window.WB = (function () {
       if (dcEl && o.shape === 'clock' && (V.sel === o.id || o.lk) && V.editable && !V.locked && (!opt.canEdit || opt.canEdit(o))) nvTap = { id: o.id, dc: 1, pid: e.pointerId, p: pos(e) };
       if (!h) select(o.id);
       if (o.lk) { if ((o.an || ((o.k === 't' || o.k === 'n' || o.k === 'g') && o.txt && opt.onTextClick)) && !h && e.button === 0 && !V.locked && (!opt.canEdit || opt.canEdit(o))) { var lp = pos(e); lkTap = { id: o.id, pid: e.pointerId, x: lp[0], y: lp[1] }; } return; }
+      if (o.ls && h) return;
+      if (o.cs) {
+        /* 拖拉複製：原來那個不動，拖出來的是一個新的 */
+        if (h || e.button !== 0) return;
+        var cn = clone(o); cn.id = uid(); delete cn.cs; delete cn.hd; V.objs.push(cn); dirty = true;
+        var cp0 = pos(e);
+        dragStart = { o: cn, orig: cn, h: 'move', p: cp0, cx: cn.x + cn.w / 2, cy: cn.y + cn.h / 2, th: (cn.r || 0) * Math.PI / 180, moved: false, link: null, id: e.pointerId, cs: o.id };
+        try { stage.setPointerCapture(e.pointerId); } catch (x) {}
+        return;
+      }
       var p = pos(e), cx = o.x + o.w / 2, cy = o.y + o.h / 2, th = (o.r || 0) * Math.PI / 180;
       dragStart = { o: o, orig: o, h: h || 'move', p: p, cx: cx, cy: cy, th: th, moved: false, link: e.target.closest('a'), id: e.pointerId };
       try { stage.setPointerCapture(e.pointerId); } catch (x) {}
@@ -1165,6 +1178,7 @@ window.WB = (function () {
       var D = dragStart; if (!D || e.pointerId !== D.id) return;
       var p = pos(e), o = find(D.o.id); if (!o) { dragStart = null; return; }
       if (!D.moved && Math.abs(p[0] - D.p[0]) + Math.abs(p[1] - D.p[1]) < 4) return;
+      if (D.cs && !D.moved) select(o.id);
       D.moved = true;
       var patch;
       if (D.h === 'move') patch = { x: D.orig.x + p[0] - D.p[0], y: D.orig.y + p[1] - D.p[1] };
@@ -1250,7 +1264,7 @@ window.WB = (function () {
       }
       if (D.h === 'move') frMagnet(D.orig, patch);
       var sync = Date.now() - lastSync > 150; if (sync) lastSync = Date.now();
-      if ((D.orig.shape === 'tframe' || D.orig.shape === 'pvt') && (D.h === 'move' || /^(nw|ne|sw|se)$/.test(D.h))) {
+      if (!D.cs && (D.orig.shape === 'tframe' || D.orig.shape === 'pvt') && (D.h === 'move' || /^(nw|ne|sw|se)$/.test(D.h))) {
         /* 搬框架時，框裡的圓片一起走；拉角落等比例縮放時，圓片跟著變大變小、留在原來那一格 */
         if (!D.kids) D.kids = (D.orig.shape === 'pvt' ? pvtKids : tfKids)(D.orig, V.objs).filter(function (q) { return !q.lk; });
         var kk2 = (patch.w || D.orig.w) / D.orig.w, nfx = patch.x, nfy = patch.y, ncs = (patch.w || D.orig.w) / (D.orig.cols || 5), nd = Math.round(ncs * 0.76 * 100) / 100;
@@ -1282,6 +1296,17 @@ window.WB = (function () {
           var co = { id: uid(), k: 'g', by: opt.me, shape: 'carc', x: cd2.cx - cd2.R, y: cd2.cy - cd2.R, w: cd2.R * 2, h: cd2.R * 2, r: 0, fx: false, a0: cd2.a0, as: Math.round(cd2.as * 10) / 10, sc: cd2.c, sw: cd2.sw, fill: false, op: 1, cm: true };
           V.objs.splice(Math.max(0, V.objs.indexOf(o)), 0, co); dirty = true; commit([co], []);
         }
+        return;
+      }
+      if (D.cs) {
+        if (!o) return;
+        if (!D.moved) { applyOp(V.objs, { del: [o.id] }); dirty = true; return; }
+        var cfin = [o];
+        if (o.shape === 'pvd') { var CR = pvResolve([{ o: D.orig, n: o }]); if (CR) cfin = CR.fin.filter(function (q) { return q !== D.orig; }); }
+        applyOp(V.objs, { del: [o.id], add: cfin }); dirty = true; select(null);
+        if (cfin.length) { hist().push({ add: cfin, rem: [] }); if (hist().length > 80) hist().shift(); V.redoH[V.bid] = []; }
+        opt.onOp && opt.onOp(V.bid, { del: [o.id], add: cfin });
+        if (cfin.length === 1) select(cfin[0].id);
         return;
       }
       if (!D.moved) { if (D.link && D.h === 'move') window.open(D.link.href, '_blank', 'noopener'); else if (o && o.an && D.h === 'move' && e.button === 0) gifToggle(o); else if (o && (o.k === 't' || o.k === 'n' || o.k === 'g') && o.txt && D.h === 'move' && e.button === 0 && opt.onTextClick) opt.onTextClick(o); return; }
@@ -1362,7 +1387,7 @@ window.WB = (function () {
     stage.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' || !V.editable || V.locked || !e.isPrimary) return;
       var p = pos(e), now = Date.now(), oo = objAt(p[0], p[1], ['t', 'n', 'g']);
-      if (oo && (oo.lk || (opt.canEdit && !opt.canEdit(oo)))) oo = null;
+      if (oo && (oo.lk || oo.ls || oo.cs || (opt.canEdit && !opt.canEdit(oo)))) oo = null;
       if (lastTap && oo && now - lastTap.t < 450 && lastTap.id === oo.id && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 40) {
         lastTap = null; lastDbl = now; e.preventDefault(); e.stopImmediatePropagation();
         /* iPad 要在手指「放開」的那一刻才允許跳出鍵盤，所以等 pointerup 再開始編輯 */
@@ -1375,7 +1400,7 @@ window.WB = (function () {
       if (!V.editable || V.locked) return;
       var p = pos(e), oe = e.target.closest && e.target.closest('.wb-t,.wb-n,.wb-g');
       var o = oo || (oe ? find(oe.dataset.id) : objAt(p[0], p[1], ['t', 'n', 'g']));
-      if (!o || o.lk || (opt.canEdit && !opt.canEdit(o))) return;
+      if (!o || o.lk || o.ls || o.cs || (opt.canEdit && !opt.canEdit(o))) return;
       /* 用畫筆點兩下時，先把點出來的小點收回 */
       var now = Date.now(), tid = taps.filter(function (t) { return now - t.t < 900; }).map(function (t) { return t.id; }); taps = [];
       if (tid.length) {
@@ -1877,6 +1902,7 @@ window.WB = (function () {
     function cancelDragIfDenied() {
       if (!(dragStart || gdrag)) return;
       if (V.editable && dragAllowed()) return;
+      if (dragStart && dragStart.cs) applyOp(V.objs, { del: [dragStart.o.id] });
       dragStart = null; gdrag = null; dirty = true; if (V.sel) select(null); if (V.multi) V.setMulti(null);
       opt.onDragCancel && opt.onDragCancel();
     }
