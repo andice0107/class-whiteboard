@@ -295,6 +295,16 @@ window.WB = (function () {
         if (hs.indexOf('m') >= 0) L.push({ t: 'p', pts: [[ccx, ccy], [ccx + CR * 0.68 * Math.sin(HA.m), ccy - CR * 0.68 * Math.cos(HA.m)]], c: false, sw: Math.max(3, CR * 0.025) });
         if (hs.indexOf('s') >= 0) L.push({ t: 'p', pts: [[ccx - CR * 0.12 * Math.sin(HA.s), ccy + CR * 0.12 * Math.cos(HA.s)], [ccx + CR * 0.8 * Math.sin(HA.s), ccy - CR * 0.8 * Math.cos(HA.s)]], c: false, sw: Math.max(1.5, CR * 0.012), col: '#e03131' });
         L.push({ t: 'p', pts: [[ccx, ccy], [ccx + 0.1, ccy]], c: false, sw: Math.max(8, CR * 0.07) });
+        if (o.ga) {
+          /* 刻度角度：從起點刻度（g0 分）往右（順時針）或往左數，每一小格 6°，每 5 小格 30° */
+          var g0 = o.g0 || 0, gdir = o.gd === 'ccw' ? -1 : 1, g5 = o.g5 !== false, gcol = '#1971c2', sa = g0 * 6 * Math.PI / 180;
+          var gl = poly([[ccx, ccy], [ccx + CR * 0.97 * Math.sin(sa), ccy - CR * 0.97 * Math.cos(sa)]], false); gl.col = gcol; gl.sw = 2; gl.dash = '6 5';
+          for (var gk = 0; gk < 60; gk++) {
+            var rel = (((gk - g0) * gdir) % 60 + 60) % 60; if (g5 && rel % 5) continue;
+            var ga2 = gk * 6 * Math.PI / 180, gr = CR * (g5 ? 1.13 : (gk % 5 ? 1.09 : 1.15));
+            L.push({ t: 'x', x: ccx + gr * Math.sin(ga2), y: ccy - gr * Math.cos(ga2), s: (rel * 6) + '°', fs: g5 ? Math.max(12, CR * 0.1) : Math.max(9, CR * (gk % 5 ? 0.05 : 0.07)), col: rel === 0 ? '#e03131' : gcol, halo: 1 });
+          }
+        }
       }
       if (CG.D) {
         var DB = CG.D, dr = poly([[DB[0], DB[1]], [DB[0] + DB[2], DB[1]], [DB[0] + DB[2], DB[1] + DB[3]], [DB[0], DB[1] + DB[3]]]); dr.fl = '#fff'; dr.sw = Math.max(2, (o.sw || 3));
