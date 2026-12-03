@@ -1011,9 +1011,9 @@
     var H = o.h, kids = [], gap = Math.round(H * 0.06), x = o.x, y = o.y + H + gap * 3, i = 0;
     while (i < vals.length) {
       var j = i; while (j < vals.length && vals[j] === vals[i]) j++;
-      var cw = ncObj(vals[i], 0, 0, H).w;
-      for (var k = i; k < j; k++) { var n = ncObj(vals[k], x + Math.floor((k - i) / 5) * (cw + gap), y + ((k - i) % 5) * (H + gap), H); kids.push(n); }
-      x += Math.ceil((j - i) / 5) * (cw + gap) + gap * 2; i = j;
+      var cw = ncObj(vals[i], 0, 0, H).w, per = j - i > 50 ? 10 : 5;
+      for (var k = i; k < j; k++) { var n = ncObj(vals[k], x + Math.floor((k - i) / per) * (cw + gap), y + ((k - i) % per) * (H + gap), H); kids.push(n); }
+      x += Math.ceil((j - i) / per) * (cw + gap) + gap * 2; i = j;
     }
     var mxr = 0; kids.forEach(function (n) { mxr = Math.max(mxr, n.x + n.w); }); if (mxr > WB.W - 20) { var sh = Math.min(mxr - (WB.W - 20), kids[0].x - 20); kids.forEach(function (n) { n.x -= sh; }); }
     var mby = 0; kids.forEach(function (n) { mby = Math.max(mby, n.y + n.h); }); if (mby > WB.H - 20) { var sv = mby - (WB.H - 20); kids.forEach(function (n) { n.y = Math.max(10, n.y - sv); }); }
@@ -1024,8 +1024,9 @@
   function ncSplitObj(o, all) {
     var vals = WB.ncSplit(o.v || 0); if (!vals.length) { toast('1 已經不能再切了'); return; }
     var kids = ncLay(o, vals);
-    if (all) { var guard = 0; while (kids.some(function (k) { return Math.abs(k.v) > 1; }) && guard++ < 6) { var nx = []; kids.forEach(function (k) { nx = nx.concat(Math.abs(k.v) > 1 ? WB.ncSplit(k.v) : [k.v]); }); kids = ncLay(o, nx); } }
-    V.swapObjs([o], kids); toast('已切成 ' + kids.length + ' 張：' + kids.map(function (k) { return WB.ncTxt(k.v); }).join('＋')); renderTools();
+    if (all) { var ones = [], sg = o.v < 0 ? -1 : 1; for (var q = 0; q < Math.abs(o.v); q++) ones.push(sg); kids = ncLay(o, ones); }
+    var sm = {}; kids.forEach(function (k) { sm[k.v] = (sm[k.v] || 0) + 1; });
+    V.swapObjs([o], kids); toast('已切成 ' + kids.length + ' 張' + (kids.length > 6 ? '：' + Object.keys(sm).sort(function (a, b) { return b - a; }).map(function (v) { return sm[v] + ' 張 ' + WB.ncTxt(+v); }).join('＋') : '：' + kids.map(function (k) { return WB.ncTxt(k.v); }).join('＋'))); renderTools();
   }
   /* 一次切好幾張：每張切出來的排成一欄一欄（每欄 5 張），放在圈選範圍的下面，不會疊在一起 */
   function ncSplitMany(list) {
