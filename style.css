@@ -737,3 +737,5 @@ body.student .wb-v video{pointer-events:none!important}
 .wb-sel .box.lk.ls{outline-color:#1c7ed6}.wb-sel .box.lk.ls .lkb{background:#1c7ed6}
 .wb-sel .box.lk.cs{outline-color:#2f9e44}.wb-sel .box.lk.cs .lkb{background:#2f9e44}
 .selecting .wb-obj.csrc,.wb-stage.selecting .wb-obj.csrc{cursor:copy}
+
+.wb-sel .h.lep{background:#ffe066;border-color:#e67700;cursor:crosshair}

@@ -147,6 +147,14 @@ window.WB = (function () {
   function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
   /* 數位框架裡的圓片：圓心落在框內的都算 */
   function tfKids(f, objs) { return (objs || []).filter(function (q) { if (q.shape !== 'ctr' || q.hd) return false; var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; }); }
+  /* 線段、箭頭的兩個端點（畫板座標）：[起點, 終點（箭頭尖）] */
+  function lineEnds(o) {
+    var w = o.w, h = o.h, a0 = o.dir === -1 ? [0, h] : [0, 0], a1 = o.dir === -1 ? [w, 0] : [w, h], th = (o.r || 0) * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+    return [a0, a1].map(function (q) { var lx = (o.fx ? w - q[0] : q[0]) - w / 2, ly = q[1] - h / 2; return [o.x + w / 2 + lx * c - ly * sn, o.y + h / 2 + lx * sn + ly * c]; });
+  }
+  /* 由起點 T、終點 H 算回線段的位置大小 */
+  function lineFrom(T, H) { var dx = H[0] - T[0], dy = H[1] - T[1], r2 = function (v) { return Math.round(v * 100) / 100; }; return { x: r2(Math.min(T[0], H[0])), y: r2(Math.min(T[1], H[1])), w: r2(Math.max(1, Math.abs(dx))), h: r2(Math.max(1, Math.abs(dy))), r: 0, fx: dx < 0, dir: dy >= 0 ? 1 : -1 }; }
+  function isLine(o) { return o && o.k === 'g' && (o.shape === 'line' || o.shape === 'arrow'); }
   /* 位值板（進位／借位）：cols 欄，由左到右 10^(lo+cols-1)…10^lo；圓點 pvd：v＝位值、ng＝負數（粉色） */
   var PVOBJS = null;
   function pvtPl(t, i) { var n = t.cols || 3; return Math.pow(10, (t.lo || 0) + n - 1 - i); }
@@ -751,7 +759,7 @@ window.WB = (function () {
       var key = o.id + (o.lk ? 'L' : '') + (o.ls ? 'Z' : '') + (o.cs ? 'C' : '') + (opt.onContext ? 'M' : '') + (spk ? 'S' : '');
       if (sel._id !== key) {
         sel.innerHTML = (o.lk || o.ls || o.cs) ? '<div class="box lk' + (o.lk ? '' : o.cs ? ' cs' : ' ls') + '"><i class="lkb" data-h="menu">' + (o.lk ? '🔒' : o.cs ? '♾️' : '📐') + '</i>' + spk + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
-          : '<div class="box">' + spk + '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' || o.shape === 'tframe' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + (o.shape === 'angle' ? '<i class="h xh" data-h="ag1" title="拖這裡轉動一條邊"></i><i class="h xh" data-h="ag2" title="拖這裡轉動另一條邊"></i>' : '') + (o.shape === 'clock' ? '<i class="h xh ckh" data-h="ckh" title="拖時針"></i><i class="h xh ckm" data-h="ckm" title="拖分針"></i><i class="h xh cks" data-h="cks" title="拖秒針"></i>' : '') + (o.shape === 'compass' ? '<i class="h xh cpen" data-h="cpen" title="拖筆尖：改半徑（不會畫線）"></i><i class="h xh cdraw" data-h="cdraw" title="拖這個把手轉圈：畫出圓或弧"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
+          : '<div class="box">' + spk + (isLine(o) ? '<i class="h xh lep" data-h="lp0" title="拖這個端點：另一端不動，可以轉方向、改長短"></i><i class="h xh lep" data-h="lp1" title="拖這個端點：另一端不動，可以轉方向、改長短"></i>' : '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>') + (o.k === 't' || o.shape === 'tframe' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + (o.shape === 'angle' ? '<i class="h xh" data-h="ag1" title="拖這裡轉動一條邊"></i><i class="h xh" data-h="ag2" title="拖這裡轉動另一條邊"></i>' : '') + (o.shape === 'clock' ? '<i class="h xh ckh" data-h="ckh" title="拖時針"></i><i class="h xh ckm" data-h="ckm" title="拖分針"></i><i class="h xh cks" data-h="cks" title="拖秒針"></i>' : '') + (o.shape === 'compass' ? '<i class="h xh cpen" data-h="cpen" title="拖筆尖：改半徑（不會畫線）"></i><i class="h xh cdraw" data-h="cdraw" title="拖這個把手轉圈：畫出圓或弧"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
         sel._id = key;
       }
       var b = sel.firstChild;
@@ -801,8 +809,20 @@ window.WB = (function () {
       });
       if (best) { pt.x = best.x; pt.y = best.y; }
     }
+    /* 線段端點互相吸住：找離 P 最近的別條線的端點 */
+    function lineSnap(P, exId) {
+      var M = 16, best = null;
+      V.objs.forEach(function (q) { if (q.id === exId || q.hd || !isLine(q)) return; lineEnds(q).forEach(function (e) { var d = Math.hypot(e[0] - P[0], e[1] - P[1]); if (d < M && (!best || d < best.d)) best = { d: d, p: e }; }); });
+      return best;
+    }
+    function lineMagnet(O, pt) {
+      if (!isLine(O)) return;
+      var n = clone(O); n.x = pt.x; n.y = pt.y; var best = null;
+      lineEnds(n).forEach(function (e) { var sn = lineSnap(e, O.id); if (sn && (!best || sn.d < best.d)) best = { d: sn.d, dx: sn.p[0] - e[0], dy: sn.p[1] - e[1] }; });
+      if (best) { pt.x = Math.round((pt.x + best.dx) * 100) / 100; pt.y = Math.round((pt.y + best.dy) * 100) / 100; }
+    }
     function frMagnet(O, pt) {
-      blkMagnet(O, pt); ctrMagnet(O, pt); ncMagnet(O, pt);
+      blkMagnet(O, pt); ctrMagnet(O, pt); ncMagnet(O, pt); lineMagnet(O, pt);
       if (O.shape !== 'fbar' && O.shape !== 'fpie') return;
       var M = 16, best = null;
       V.objs.forEach(function (q) {
@@ -820,6 +840,7 @@ window.WB = (function () {
     function xhPlace(o, b) {
       var hs = b.querySelectorAll('.xh'); if (!hs.length) return;
       var pos2 = [];
+      if (isLine(o)) { var la0 = o.dir === -1 ? [0, o.h] : [0, 0], la1 = o.dir === -1 ? [o.w, 0] : [o.w, o.h]; [la0, la1].forEach(function (q) { pos2.push([o.fx ? o.w - q[0] : q[0], q[1]]); }); }
       if (o.shape === 'angle') { var AL = o.w / 2; [o.a1 == null ? 0 : o.a1, o.a2 == null ? 60 : o.a2].forEach(function (a) { pos2.push([AL + AL * 0.96 * Math.cos(-a * Math.PI / 180), AL + AL * 0.96 * Math.sin(-a * Math.PI / 180)]); }); }
       if (o.shape === 'clock') {
         var CG = clockGeo(o), A = clockAng(o), hsel = o.hs == null ? 'hm' : o.hs;
@@ -1227,6 +1248,14 @@ window.WB = (function () {
         var ra = (D.orig.r || 0) + D.sweep;
         compDraw = { cx: D.cx, cy: D.cy, R: D.orig.w / 2, a0: D.orig.r || 0, as: D.sweep, c: D.orig.pc || '#1971c2', sw: D.orig.pw || 3 };
         patch = { r: Math.round(((ra % 360) + 360) % 360 * 10) / 10 };
+      } else if (D.h === 'lp0' || D.h === 'lp1') {
+        /* 拖線段的一個端點：另一端不動（像圓規一樣可以轉方向），靠近別條線的端點會吸住接起來 */
+        var LE = lineEnds(D.orig), lmi = D.h === 'lp1' ? 1 : 0, lfx = LE[1 - lmi], lnp = [p[0], p[1]], lsn = lineSnap(lnp, D.orig.id);
+        if (lsn) lnp = lsn.p.slice();
+        else if (V.bg) lnp = [Math.round(lnp[0] / V.gz) * V.gz, Math.round(lnp[1] / V.gz) * V.gz];
+        else { if (Math.abs(lnp[0] - lfx[0]) < 6) lnp[0] = lfx[0]; if (Math.abs(lnp[1] - lfx[1]) < 6) lnp[1] = lfx[1]; }
+        if (Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]) < 4) return;
+        patch = lmi ? lineFrom(lfx, lnp) : lineFrom(lnp, lfx);
       } else if ((D.orig.k === 't' || D.orig.shape === 'tframe') && /^[nsew]$/.test(D.h)) {
         /* 文字框的邊中間控制點：只改框的大小，字不動 */
         var ddx2 = p[0] - D.cx, ddy2 = p[1] - D.cy, cc = Math.cos(-D.th), ss = Math.sin(-D.th), lx3 = ddx2 * cc - ddy2 * ss, ly3 = ddx2 * ss + ddy2 * cc;
@@ -1251,7 +1280,7 @@ window.WB = (function () {
         /* 數線：原點和每一格都貼在格點／格線交叉點上 */
         var nq = numGrid(Object.assign({}, D.orig, patch), D.h !== 'move');
         for (var nk in nq) patch[nk] = nq[nk];
-      } else if (V.bg && D.h !== 'rot' && D.h !== 'nl' && D.h !== 'nr' && !/^(ag1|ag2|cpen|cdraw|ckh|ckm|cks)$/.test(D.h) && !(D.orig.k === 't' && /^(nw|ne|sw|se)$/.test(D.h))) {
+      } else if (V.bg && D.h !== 'rot' && D.h !== 'nl' && D.h !== 'nr' && !/^(ag1|ag2|cpen|cdraw|ckh|ckm|cks|lp0|lp1)$/.test(D.h) && !(D.orig.k === 't' && /^(nw|ne|sw|se)$/.test(D.h))) {
         var G = (D.orig.shape === 'line' || D.orig.shape === 'arrow' || D.orig.shape === 'arc') ? V.gz : V.gz / 2, sn = function (v) { return Math.round(v / G) * G; };
         if (D.h === 'move' && /^(compass|carc|angle|fpie)$/.test(D.orig.shape)) { var Gc = V.gz; patch.x = Math.round((patch.x + D.orig.w / 2) / Gc) * Gc - D.orig.w / 2; patch.y = Math.round((patch.y + D.orig.h / 2) / Gc) * Gc - D.orig.h / 2; }
         else if (D.h === 'move' && D.orig.shape === 'arc') { patch.x = sn(patch.x); patch.y = D.orig.dn ? sn(patch.y) : sn(patch.y + D.orig.h) - D.orig.h; }
