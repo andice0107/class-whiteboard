@@ -147,6 +147,20 @@ window.WB = (function () {
   function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
   /* 數位框架裡的圓片：圓心落在框內的都算 */
   function tfKids(f, objs) { return (objs || []).filter(function (q) { if (q.shape !== 'ctr' || q.hd) return false; var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; }); }
+  /* 位值板（進位／借位）：cols 欄，由左到右 10^(lo+cols-1)…10^lo；圓點 pvd：v＝位值、ng＝負數（粉色） */
+  var PVOBJS = null;
+  function pvtPl(t, i) { var n = t.cols || 3; return Math.pow(10, (t.lo || 0) + n - 1 - i); }
+  function pvtGeo(t) {
+    var n = t.cols || 3, cw = t.w / n, th = Math.max(14, t.h * 0.12), bw = Math.max(6, th * 0.55), cells = [];
+    for (var i = 0; i < n; i++) { var x0 = i * cw + (i ? bw / 2 : bw), x1 = (i + 1) * cw - (i < n - 1 ? bw / 2 : bw); cells.push({ x0: x0, x1: x1, y0: th, y1: t.h - th, pl: pvtPl(t, i) }); }
+    var ds = Math.round(Math.max(12, Math.min(cells[0].x1 - cells[0].x0, t.h - 2 * th) / 5.4) * 100) / 100;
+    return { n: n, cw: cw, th: th, bw: bw, cells: cells, ds: ds };
+  }
+  function pvdIn(t, q) { var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h; }
+  function pvtKids(t, objs) { return (objs || []).filter(function (q) { return q.shape === 'pvd' && !q.hd && pvdIn(t, q); }); }
+  function pvtCol(t, cx, cy) { if (t.r || cx <= t.x || cx >= t.x + t.w || cy <= t.y || cy >= t.y + t.h) return -1; return Math.max(0, Math.min((t.cols || 3) - 1, Math.floor((cx - t.x) / (t.w / (t.cols || 3))))); }
+  function pvtCounts(t, objs) { var n = t.cols || 3, c = []; for (var i = 0; i < n; i++) c.push(0); pvtKids(t, objs).forEach(function (q) { var i = pvtCol(t, q.x + q.w / 2, q.y + q.h / 2); if (i >= 0) c[i] += (q.ng ? -1 : 1) * (q.v ? Math.max(1, Math.round(q.v / pvtPl(t, i))) : 0); }); return c; }
+  function pvtVal(t, objs) { return pvtKids(t, objs).reduce(function (s, q) { return s + (q.ng ? -1 : 1) * (q.v || 0); }, 0); }
   /* 數位卡片：1～9 橘、10～99 藍、100～999 綠、1000 以上紫 */
   function ncCol(v) { v = Math.abs(v); return v >= 1000 ? '#7048e8' : v >= 100 ? '#2f9e44' : v >= 10 ? '#1c7ed6' : '#f08c00'; }
   function ncTxt(v) { v = Math.round(+v || 0); var s = String(Math.abs(v)); if (s.length >= 4) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ','); return (v < 0 ? '−' : '') + s; }
@@ -220,6 +234,22 @@ window.WB = (function () {
       nq.forEach(function (c) { ncp = ncp.concat(circPts(c[0], c[1], nr, c[2], c[2] + 90, 5)); });
       var nc0 = poly(ncp); nc0.fl = o.fc || ncCol(o.v || 0); nc0.col = shade(o.fc || ncCol(o.v || 0), -0.3); nc0.sw = 1.5;
       var nt = ncTxt(o.v || 0); L.push({ t: 'x', x: w / 2, y: h / 2, s: nt, fs: Math.min(h * 0.5, w * 0.86 / Math.max(1, nt.length) / 0.56), col: '#ffffff' });
+    }
+    else if (sh === 'pvt') {
+      var PG = pvtGeo(o), PCOL = o.fc || '#6f42c1', pcn = PVOBJS ? pvtCounts(o, PVOBJS) : null, pr = Math.min(PG.th * 0.6, 12);
+      var pq = [], pcs = [[w - pr, pr, -90], [w - pr, h - pr, 0], [pr, h - pr, 90], [pr, pr, 180]];
+      pcs.forEach(function (c) { pq = pq.concat(circPts(c[0], c[1], pr, c[2], c[2] + 90, 5)); });
+      var pf = poly(pq); pf.fl = PCOL; pf.col = 'none';
+      PG.cells.forEach(function (c, i) {
+        var pc = poly([[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]]); pc.fl = '#ffffff'; pc.col = 'none';
+        var mx = (c.x0 + c.x1) / 2, lb = ncTxt(c.pl);
+        L.push({ t: 'x', x: mx, y: h - PG.th / 2, s: lb, fs: Math.min(PG.th * 0.72, (c.x1 - c.x0) * 0.9 / Math.max(1, lb.length) / 0.6), col: '#ffffff' });
+        if (pcn) { var ct = String(pcn[i]).replace('-', '−'); L.push({ t: 'x', x: mx, y: PG.th / 2, s: ct, fs: PG.th * 0.8, col: '#ffffff' }); }
+      });
+    }
+    else if (sh === 'pvd') {
+      var dfc = o.ng ? '#d6336c' : '#1c7ed6', dd0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); dd0.fl = dfc; dd0.col = shade(dfc, -0.25); dd0.sw = 1.5;
+      if (o.v) { var dt = ncTxt(o.v); L.push({ t: 'x', x: w / 2, y: h / 2, s: dt, fs: Math.min(h * 0.5, w * 0.8 / Math.max(1, dt.length) / 0.58), col: '#ffffff' }); }
     }
     else if (sh === 'ctr') { var cc0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); cc0.fl = o.fc || '#f08c00'; cc0.col = shade(o.fc || '#f08c00', -0.25); cc0.sw = 1.5; }
     else if (sh === 'pvc') {
@@ -493,6 +523,7 @@ window.WB = (function () {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); } else ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     ctx.setTransform(scale, 0, 0, scale, vp ? -vp.x * scale : 0, vp ? -vp.y * scale : 0);
+    PVOBJS = objs;
     if (full) for (var j = 0; j < objs.length; j++) if (objs[j].k !== 's') drawObj(ctx, objs[j]);
     for (var i = 0; i < objs.length; i++) { var o = objs[i]; if (o.k === 's') drawStroke(ctx, o); }
   }
@@ -624,7 +655,7 @@ window.WB = (function () {
     var els = {}, editing = null;
     imgWait.push(function () { dirty = true; });
     function drawObjs() {
-      var seen = {}, prevL = null, prevV = null;
+      var seen = {}, prevL = null, prevV = null; PVOBJS = V.objs;
       V.objs.forEach(function (o) {
         if (o.k === 's') return;
         seen[o.id] = 1;
@@ -668,7 +699,7 @@ window.WB = (function () {
         e.classList.toggle('sel', V.sel === o.id);
         e.classList.toggle('mine', !!(opt.canEdit && opt.canEdit(o)));
         e.classList.toggle('lk', !!o.lk);
-        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube|ctr)$/.test(o.shape));
+        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube|ctr|pvd)$/.test(o.shape));
         e.classList.toggle('hd', !!o.hd && !!opt.showHidden); e.style.display = (o.hd && !opt.showHidden) ? 'none' : '';
         if (o.k === 'i') { var im = e.firstChild, src = imgs[o.src] || ''; if (o.an) gifRender(e, o, im, src); else if (im.getAttribute('src') !== src) { if (src) im.src = src; else im.removeAttribute('src'); } e.classList.toggle('loading', !src);
           var cr = o.cr, st = im.style;
@@ -729,7 +760,7 @@ window.WB = (function () {
       xhPlace(o, b);
       var lb = b.querySelector('.szl');
       var gz0 = V.gz || 40;
-      if (lb) lb.textContent = /^(b10|lcube|tframe)$/.test(o.shape) ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
+      if (lb) lb.textContent = /^(b10|lcube|tframe|pvt)$/.test(o.shape) ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
     }
     /* 分數條碰到別的分數條會吸過去（接在左右或上下）；分數圓靠近別的分數圓時圓心會對齊 */
     /* 數字方塊、連結方塊：同一種（平面／立體、同樣小格大小）靠近時正面貼齊（左右接、上下疊） */
@@ -805,6 +836,7 @@ window.WB = (function () {
       var gz = V.gz || 40;
       if (o.shape === 'numline' && o.gs) { var rt = o.gs / gz; return rt >= 0.999 ? '數線每一小段 = ' + +rt.toFixed(1) + ' 格' : '1 格 = 數線 ' + +(1 / rt).toFixed(1) + ' 小段'; }
       if (o.shape === 'b10' || o.shape === 'lcube') return '🔢 ' + b10Val(o);
+      if (o.shape === 'pvt') return '🔢 合起來 = ' + ncTxt(pvtVal(o, V.objs));
       if (o.shape === 'tframe') return '🔢 ' + tfKids(o, V.objs).length + ' / ' + (o.cols || 5) * (o.rows || 2) + ' 格';
       if (o.shape === 'arc') return '↷ 跨 ' + +(o.w / gz).toFixed(1) + ' 格';
       if (o.shape === 'compass' || o.shape === 'carc') return '⟟ 半徑 ' + +(o.w / 2 / gz).toFixed(2) + ' 格';
@@ -912,6 +944,64 @@ window.WB = (function () {
       return n;
     }
     function replaceAll(news) { news.forEach(function (n) { for (var i = 0; i < V.objs.length; i++) if (V.objs[i].id === n.id) { V.objs[i] = n; break; } }); dirty = true; }
+    /* 位值板：圓點放進某一欄就變成那一欄的數；往小的欄拉＝借位（拆成 10 個），往大的欄拉＝進位（要剛好湊滿 10 個才能換） */
+    function pvFind(cx, cy) {
+      for (var i = V.objs.length - 1; i >= 0; i--) { var t = V.objs[i]; if (t.shape !== 'pvt' || t.hd) continue; var c = pvtCol(t, cx, cy); if (c >= 0) return { t: t, i: c, g: pvtGeo(t) }; }
+      return null;
+    }
+    function pvDot(src, d, cx, cy) {
+      var c = d.g.cells[d.i], ds = d.g.ds, r = ds / 2 + 2, n = clone(src);
+      cx = Math.max(d.t.x + c.x0 + r, Math.min(d.t.x + c.x1 - r, cx)); cy = Math.max(d.t.y + c.y0 + r, Math.min(d.t.y + c.y1 - r, cy));
+      n.w = ds; n.h = ds; n.x = Math.round((cx - ds / 2) * 100) / 100; n.y = Math.round((cy - ds / 2) * 100) / 100; n.v = c.pl; n.r = 0; return n;
+    }
+    function pvSlots(d, gone, placed, k, nx, ny) {
+      /* 欄裡找 k 個空位（靠近 nx, ny 先放） */
+      var c = d.g.cells[d.i], ds = d.g.ds, sp = ds * 1.15, X0 = d.t.x + c.x0, Y0 = d.t.y + c.y0, mc = Math.max(1, Math.floor((c.x1 - c.x0 - 4) / sp)), mr = Math.max(1, Math.floor((c.y1 - c.y0 - 4) / sp));
+      var ox = X0 + (c.x1 - c.x0 - mc * sp) / 2 + sp / 2, oy = Y0 + (c.y1 - c.y0 - mr * sp) / 2 + sp / 2, sl = [], out = [];
+      var occ = V.objs.filter(function (q) { return q.shape === 'pvd' && !gone[q.id] && pvdIn(d.t, q); }).map(function (q) { return [q.x + q.w / 2, q.y + q.h / 2]; }).concat(placed);
+      for (var j = 0; j < mr; j++) for (var i = 0; i < mc; i++) sl.push([ox + i * sp, oy + j * sp]);
+      var fr = sl.filter(function (z) { return !occ.some(function (q) { return Math.abs(q[0] - z[0]) < sp * 0.55 && Math.abs(q[1] - z[1]) < sp * 0.55; }); });
+      if (nx != null) fr.sort(function (a, b) { return Math.hypot(a[0] - nx, a[1] - ny) - Math.hypot(b[0] - nx, b[1] - ny); });
+      for (var q = 0; q < k; q++) out.push(fr[q] || [X0 + ds / 2 + 3 + Math.random() * (c.x1 - c.x0 - ds - 6), Y0 + ds / 2 + 3 + Math.random() * (c.y1 - c.y0 - ds - 6)]);
+      out.forEach(function (z) { placed.push(z); }); return out;
+    }
+    /* moved：[{o: 拖之前, n: 拖之後}]；回傳 null（沒變化）或 { fin: 最後的圓點們, ids: 拖之後的 id } */
+    function pvResolve(moved) {
+      var fin = [], gone = {}, placed = [], ups = {}, msg = [], made = 0, any = false;
+      moved.forEach(function (m) { gone[m.n.id] = 1; });
+      moved.forEach(function (m) {
+        var q = m.n, d = pvFind(q.x + q.w / 2, q.y + q.h / 2);
+        if (!d) { fin.push(q); return; }
+        var pl = d.g.cells[d.i].pl;
+        if (!q.v || q.v === pl) { var nd = pvDot(q, d, q.x + q.w / 2, q.y + q.h / 2); placed.push([nd.x + nd.w / 2, nd.y + nd.h / 2]); fin.push(nd); any = true; return; }
+        if (q.v > pl) {
+          var k = Math.round(q.v / pl);
+          if (made + k > 300) { fin.push(m.o); msg.push('一次拆成 ' + k + ' 個太多了，請一欄一欄往下拉'); any = true; return; }
+          made += k; any = true;
+          pvSlots(d, gone, placed, k, q.x + q.w / 2, q.y + q.h / 2).forEach(function (z) { var nd = pvDot(q, d, z[0], z[1]); nd.id = uid(); fin.push(nd); });
+          msg.push('借位：1 個 ' + ncTxt(q.v) + ' 拆成 ' + k + ' 個 ' + ncTxt(pl)); return;
+        }
+        var key = d.t.id + '|' + d.i + '|' + q.v + '|' + (q.ng ? 1 : 0); (ups[key] = ups[key] || { d: d, pl: pl, v: q.v, list: [] }).list.push(m); any = true;
+      });
+      Object.keys(ups).forEach(function (key) {
+        var U = ups[key], r = Math.round(U.pl / U.v), n = U.list.length, qn = Math.floor(n / r);
+        if (!qn) { U.list.forEach(function (m) { fin.push(m.o); }); msg.push('要湊滿 ' + r + ' 個 ' + ncTxt(U.v) + ' 才能進位成 1 個 ' + ncTxt(U.pl) + '（現在只拉了 ' + n + ' 個）'); return; }
+        var cx = 0, cy = 0; U.list.forEach(function (m) { cx += m.n.x + m.n.w / 2; cy += m.n.y + m.n.h / 2; }); cx /= n; cy /= n;
+        pvSlots(U.d, gone, placed, qn, cx, cy).forEach(function (z) { var nd = pvDot(U.list[0].n, U.d, z[0], z[1]); nd.id = uid(); fin.push(nd); });
+        U.list.slice(qn * r).forEach(function (m) { fin.push(m.o); });
+        msg.push('進位：' + qn * r + ' 個 ' + ncTxt(U.v) + ' 合成 ' + qn + ' 個 ' + ncTxt(U.pl) + (n > qn * r ? '，多的 ' + (n - qn * r) + ' 個放回原位' : ''));
+      });
+      if (!any) return null;
+      if (msg.length && opt.onHint) opt.onHint(msg.join('；'));
+      return { fin: fin, ids: moved.map(function (m) { return m.n.id; }) };
+    }
+    function pvCommit(R, others, origs) {
+      var add = others.concat(R.fin), del = R.ids.concat(others.map(function (o) { return o.id; }));
+      applyOp(V.objs, { del: del, add: add }); dirty = true;
+      hist().push({ add: add, rem: origs }); if (hist().length > 80) hist().shift(); V.redoH[V.bid] = [];
+      opt.onOp && opt.onOp(V.bid, { del: del.concat(origs.map(function (o) { return o.id; })).filter(function (v, i, a) { return a.indexOf(v) === i; }), add: add });
+      return add;
+    }
     function groupCommit(news, origs) {
       replaceAll(news);
       hist().push({ add: news, rem: origs }); if (hist().length > 80) hist().shift();
@@ -1001,6 +1091,11 @@ window.WB = (function () {
     function groupUp() {
       var G = gdrag; gdrag = null; if (!G.moved && G.h === 'gmove') { if (G.btn === 0 && Date.now() - G.t0 < 450) clickGroup(G.p); return; } if (!G.moved || !G.news) return;
       var origs = []; for (var id in G.origs) origs.push(G.origs[id]);
+      if (G.h === 'gmove' && G.news.some(function (n) { return n.shape === 'pvd'; })) {
+        var pm = [], po = []; G.news.forEach(function (n) { if (n.shape === 'pvd') pm.push({ o: G.origs[n.id], n: n }); else po.push(n); });
+        var PR = pvResolve(pm);
+        if (PR) { var pa = pvCommit(PR, po, origs); sel._id = null; V.setMulti(pa.map(function (q) { return q.id; }).filter(function (id) { return find(id); })); return; }
+      }
       groupCommit(G.news, origs); sel._id = null;
     }
     var lastSync = 0;
@@ -1145,7 +1240,7 @@ window.WB = (function () {
         if (D.h === 'move' && /^(compass|carc|angle|fpie)$/.test(D.orig.shape)) { var Gc = V.gz; patch.x = Math.round((patch.x + D.orig.w / 2) / Gc) * Gc - D.orig.w / 2; patch.y = Math.round((patch.y + D.orig.h / 2) / Gc) * Gc - D.orig.h / 2; }
         else if (D.h === 'move' && D.orig.shape === 'arc') { patch.x = sn(patch.x); patch.y = D.orig.dn ? sn(patch.y) : sn(patch.y + D.orig.h) - D.orig.h; }
         else if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
-        else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar && D.orig.shape !== 'tframe') { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
+        else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar && D.orig.shape !== 'tframe' && D.orig.shape !== 'pvt') { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
       }
       if (D.orig.shape === 'tframe' && /^[nsew]$/.test(D.h) && patch.w) {
         /* 數位框架：拉邊或角＝增減格子數，格子大小不變 */
@@ -1155,11 +1250,11 @@ window.WB = (function () {
       }
       if (D.h === 'move') frMagnet(D.orig, patch);
       var sync = Date.now() - lastSync > 150; if (sync) lastSync = Date.now();
-      if (D.orig.shape === 'tframe' && (D.h === 'move' || /^(nw|ne|sw|se)$/.test(D.h))) {
+      if ((D.orig.shape === 'tframe' || D.orig.shape === 'pvt') && (D.h === 'move' || /^(nw|ne|sw|se)$/.test(D.h))) {
         /* 搬框架時，框裡的圓片一起走；拉角落等比例縮放時，圓片跟著變大變小、留在原來那一格 */
-        if (!D.kids) D.kids = tfKids(D.orig, V.objs).filter(function (q) { return !q.lk; });
+        if (!D.kids) D.kids = (D.orig.shape === 'pvt' ? pvtKids : tfKids)(D.orig, V.objs).filter(function (q) { return !q.lk; });
         var kk2 = (patch.w || D.orig.w) / D.orig.w, nfx = patch.x, nfy = patch.y, ncs = (patch.w || D.orig.w) / (D.orig.cols || 5), nd = Math.round(ncs * 0.76 * 100) / 100;
-        D.kids.forEach(function (k0) { var kq = find(k0.id); if (!kq) return; var kcx = nfx + (k0.x + k0.w / 2 - D.orig.x) * kk2, kcy = nfy + (k0.y + k0.h / 2 - D.orig.y) * kk2, dd2 = D.h === 'move' ? k0.w : nd; change(kq, { x: Math.round((kcx - dd2 / 2) * 100) / 100, y: Math.round((kcy - dd2 / 2) * 100) / 100, w: dd2, h: dd2 }, false, null, !sync); });
+        D.kids.forEach(function (k0) { var kq = find(k0.id); if (!kq) return; var kcx = nfx + (k0.x + k0.w / 2 - D.orig.x) * kk2, kcy = nfy + (k0.y + k0.h / 2 - D.orig.y) * kk2, dd2 = D.h === 'move' ? k0.w : D.orig.shape === 'pvt' ? Math.round(k0.w * kk2 * 100) / 100 : nd; change(kq, { x: Math.round((kcx - dd2 / 2) * 100) / 100, y: Math.round((kcy - dd2 / 2) * 100) / 100, w: dd2, h: dd2 }, false, null, !sync); });
       }
       D.o = change(o, patch, false, null, !sync);
     }
@@ -1196,6 +1291,7 @@ window.WB = (function () {
         if (opt.onOp) { hist().push({ add: kAdd, rem: kRem }); opt.onOp(V.bid, { del: kAdd.map(function (q) { return q.id; }), add: kAdd }); }
         return;
       }
+      if (o && o.shape === 'pvd' && D.h === 'move') { var PR1 = pvResolve([{ o: D.orig, n: o }]); if (PR1) { select(null); var pa1 = pvCommit(PR1, [], [D.orig]); if (pa1.length === 1 && pa1[0].id === o.id) select(o.id); return; } }
       if (o) change(o, {}, true, D.orig);
     }
     /* 學生：沒有拖拉權限時，點一下動圖在自己這邊播放／暫停 */
@@ -1801,5 +1897,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { pvtGeo: pvtGeo, pvtKids: pvtKids, pvtVal: pvtVal, pvtPl: pvtPl, ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
