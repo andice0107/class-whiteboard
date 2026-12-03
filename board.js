@@ -147,9 +147,11 @@ window.WB = (function () {
   function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
   /* 數位框架裡的圓片：圓心落在框內的都算 */
   function tfKids(f, objs) { return (objs || []).filter(function (q) { if (q.shape !== 'ctr' || q.hd) return false; var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; }); }
+  /* 線段在自己框裡的兩端；寬或高只有 1 的（水平線、垂直線）當成剛好水平、垂直 */
+  function lineLocal(o) { var w = o.w, h = o.h, x0 = w <= 1 ? w / 2 : 0, x1 = w <= 1 ? w / 2 : w, y0 = h <= 1 ? h / 2 : 0, y1 = h <= 1 ? h / 2 : h; return o.dir === -1 ? [[x0, y1], [x1, y0]] : [[x0, y0], [x1, y1]]; }
   /* 線段、箭頭的兩個端點（畫板座標）：[起點, 終點（箭頭尖）] */
   function lineEnds(o) {
-    var w = o.w, h = o.h, a0 = o.dir === -1 ? [0, h] : [0, 0], a1 = o.dir === -1 ? [w, 0] : [w, h], th = (o.r || 0) * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+    var w = o.w, h = o.h, P = lineLocal(o), a0 = P[0], a1 = P[1], th = (o.r || 0) * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
     return [a0, a1].map(function (q) { var lx = (o.fx ? w - q[0] : q[0]) - w / 2, ly = q[1] - h / 2; return [o.x + w / 2 + lx * c - ly * sn, o.y + h / 2 + lx * sn + ly * c]; });
   }
   /* 由起點 T、終點 H 算回線段的位置大小 */
@@ -160,11 +162,11 @@ window.WB = (function () {
     var E = lineEnds(o), out = [];
     (objs || []).forEach(function (q) {
       if (q.id === o.id || q.hd || !isLine(q)) return; var F = lineEnds(q);
-      for (var i = 0; i < 2; i++) for (var k = 0; k < 2; k++) if (Math.hypot(E[i][0] - F[k][0], E[i][1] - F[k][1]) < 1.5) out.push({ j: E[i], a: E[1 - i], b: F[1 - k], q: q });
+      for (var i = 0; i < 2; i++) for (var k = 0; k < 2; k++) if (Math.hypot(E[i][0] - F[k][0], E[i][1] - F[k][1]) < 1.5) out.push({ j: [(E[i][0] + F[k][0]) / 2, (E[i][1] + F[k][1]) / 2], a: E[1 - i], b: F[1 - k], q: q });
     });
     return out;
   }
-  function lineAngTxt(d) { var r = Math.round(d * 10) / 10; return (Math.abs(r - Math.round(r)) < 0.05 ? String(Math.round(r)) : r.toFixed(1)) + '°'; }
+  function lineAngTxt(d) { return Math.round(d) + '°'; }
   /* 位值板（進位／借位）：cols 欄，由左到右 10^(lo+cols-1)…10^lo；圓點 pvd：v＝位值、ng＝負數（粉色） */
   var PVOBJS = null;
   function pvtPl(t, i) { var n = t.cols || 3; return Math.pow(10, (t.lo || 0) + n - 1 - i); }
@@ -323,7 +325,7 @@ window.WB = (function () {
       if (alb) { var afs = Math.max(12, Math.min(o.jfs || 30, w / (alb.length * 0.6 + 0.4))); L.push({ t: 'x', x: w / 2, y: dn ? h + afs * 0.75 : -afs * 0.75, s: alb, fs: afs, col: o.sc || '#e03131', halo: true }); }
     }
     else if (sh === 'line' || sh === 'arrow') {
-      var a0 = o.dir === -1 ? [0, h] : [0, 0], a1 = o.dir === -1 ? [w, 0] : [w, h];
+      var LLc = lineLocal(o), a0 = LLc[0], a1 = LLc[1];
       poly([a0, a1], false);
       if (sh === 'arrow') { var ang = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]), hl = Math.max(14, (o.sw || 3) * 4); poly([[a1[0] - hl * Math.cos(ang - 0.45), a1[1] - hl * Math.sin(ang - 0.45)], a1, [a1[0] - hl * Math.cos(ang + 0.45), a1[1] - hl * Math.sin(ang + 0.45)]], false); }
       if (PVOBJS) {
@@ -336,11 +338,11 @@ window.WB = (function () {
           while (dt > Math.PI) dt -= 2 * Math.PI; while (dt < -Math.PI) dt += 2 * Math.PI;
           var la = Math.hypot(J.a[0] - J.j[0], J.a[1] - J.j[1]), lb = Math.hypot(J.b[0] - J.j[0], J.b[1] - J.j[1]), R = Math.max(14, Math.min(42, la * 0.4, lb * 0.4)), deg = Math.abs(dt) * 180 / Math.PI;
           var col = o.angc || '#e03131', pts = [];
-          if (Math.abs(deg - 90) < 0.05) { var u1 = [Math.cos(t1), Math.sin(t1)], u2 = [Math.cos(t2), Math.sin(t2)], R2 = R * 0.6; pts = [[J.j[0] + u1[0] * R2, J.j[1] + u1[1] * R2], [J.j[0] + (u1[0] + u2[0]) * R2, J.j[1] + (u1[1] + u2[1]) * R2], [J.j[0] + u2[0] * R2, J.j[1] + u2[1] * R2]]; }
+          if (Math.round(deg) === 90) { var u1 = [Math.cos(t1), Math.sin(t1)], u2 = [Math.cos(t2), Math.sin(t2)], R2 = R * 0.6; pts = [[J.j[0] + u1[0] * R2, J.j[1] + u1[1] * R2], [J.j[0] + (u1[0] + u2[0]) * R2, J.j[1] + (u1[1] + u2[1]) * R2], [J.j[0] + u2[0] * R2, J.j[1] + u2[1] * R2]]; }
           else for (var ai = 0; ai <= 24; ai++) { var aa = t1 + dt * ai / 24; pts.push([J.j[0] + R * Math.cos(aa), J.j[1] + R * Math.sin(aa)]); }
           var ap = poly(pts.map(toL), false); ap.col = col; ap.sw = 2.5;
           var bm = t1 + dt / 2, fs0 = 22, lr = R + fs0 * 0.95, lp = toL([J.j[0] + lr * Math.cos(bm), J.j[1] + lr * Math.sin(bm)]);
-          L.push({ t: 'x', x: lp[0], y: lp[1], s: lineAngTxt(deg), fs: fs0, col: col, halo: true });
+          L.push({ t: 'x', x: lp[0], y: lp[1], s: lineAngTxt(deg), fs: fs0, col: col, halo: true, nf: true });
         });
       }
     } else if (sh === 'grid') {
@@ -502,7 +504,7 @@ window.WB = (function () {
     g.forEach(function (it, i) {
       var f = (i === 0 && it.c !== false) ? fill : 'none';
       var nva = (it.nv != null ? ' data-nv="' + it.nv + '"' : '') + (it.dc ? ' data-dc="1"' : '');
-      if (it.t === 'x') { out += '<text' + nva + ' x="' + it.x.toFixed(1) + '" y="' + it.y.toFixed(1) + '" font-size="' + it.fs.toFixed(1) + '" text-anchor="middle" dominant-baseline="central" stroke="' + (it.halo ? '#fff' : 'none') + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="' + (it.col || o.sc || '#111') + '">' + esc(it.s) + '</text>'; return; }
+      if (it.t === 'x') { out += '<text' + nva + (it.nf && o.fx ? ' transform="translate(' + (2 * it.x).toFixed(1) + ',0) scale(-1,1)"' : '') + ' x="' + it.x.toFixed(1) + '" y="' + it.y.toFixed(1) + '" font-size="' + it.fs.toFixed(1) + '" text-anchor="middle" dominant-baseline="central" stroke="' + (it.halo ? '#fff' : 'none') + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="' + (it.col || o.sc || '#111') + '">' + esc(it.s) + '</text>'; return; }
       if (it.t === 'c') { out += '<circle cx="' + it.x.toFixed(1) + '" cy="' + it.y.toFixed(1) + '" r="' + it.r.toFixed(1) + '" fill="' + it.fl + '" stroke="' + it.col + '" stroke-width="' + it.sw + '"/>'; return; }
       if (it.hit) { out += '<polyline points="' + it.pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '" fill="none" stroke="transparent" stroke-width="22" class="hit"/>'; return; }
       if (it.fl) f = it.fl;
@@ -517,7 +519,7 @@ window.WB = (function () {
     shapeGeo(o).forEach(function (it, i) {
       if (it.hit) return;
       if (it.t === 'c') { ctx.save(); ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2); ctx.fillStyle = it.fl; ctx.fill(); ctx.lineWidth = it.sw; ctx.strokeStyle = it.col; ctx.stroke(); ctx.restore(); return; }
-      if (it.t === 'x') { ctx.save(); ctx.fillStyle = it.col || o.sc || '#111'; ctx.font = it.fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if (it.halo) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText(it.s, it.x, it.y); } ctx.fillText(it.s, it.x, it.y); ctx.restore(); return; }
+      if (it.t === 'x') { ctx.save(); ctx.fillStyle = it.col || o.sc || '#111'; ctx.font = it.fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; var tx0 = it.x; if (it.nf && o.fx) { ctx.translate(2 * it.x, 0); ctx.scale(-1, 1); } if (it.halo) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText(it.s, tx0, it.y); } ctx.fillText(it.s, tx0, it.y); ctx.restore(); return; }
       ctx.lineWidth = it.sw || o.sw || 3; ctx.setLineDash(it.dash ? it.dash.split(' ').map(Number) : []);
       ctx.beginPath();
       if (it.t === 'e') ctx.ellipse(o.w / 2, o.h / 2, Math.max(1, o.w / 2), Math.max(1, o.h / 2), 0, 0, Math.PI * 2);
@@ -867,7 +869,7 @@ window.WB = (function () {
     function xhPlace(o, b) {
       var hs = b.querySelectorAll('.xh'); if (!hs.length) return;
       var pos2 = [];
-      if (isLine(o)) { var la0 = o.dir === -1 ? [0, o.h] : [0, 0], la1 = o.dir === -1 ? [o.w, 0] : [o.w, o.h]; [la0, la1].forEach(function (q) { pos2.push([o.fx ? o.w - q[0] : q[0], q[1]]); }); }
+      if (isLine(o)) { var LLx = lineLocal(o), la0 = LLx[0], la1 = LLx[1]; [la0, la1].forEach(function (q) { pos2.push([o.fx ? o.w - q[0] : q[0], q[1]]); }); }
       if (o.shape === 'angle') { var AL = o.w / 2; [o.a1 == null ? 0 : o.a1, o.a2 == null ? 60 : o.a2].forEach(function (a) { pos2.push([AL + AL * 0.96 * Math.cos(-a * Math.PI / 180), AL + AL * 0.96 * Math.sin(-a * Math.PI / 180)]); }); }
       if (o.shape === 'clock') {
         var CG = clockGeo(o), A = clockAng(o), hsel = o.hs == null ? 'hm' : o.hs;
@@ -1284,7 +1286,7 @@ window.WB = (function () {
         else if (ljo) {
           var lref = Math.atan2(ljo[1] - lfx[1], ljo[0] - lfx[0]), lcur = Math.atan2(lnp[1] - lfx[1], lnp[0] - lfx[0]), lrel = (lcur - lref) * 180 / Math.PI;
           while (lrel > 180) lrel -= 360; while (lrel < -180) lrel += 360;
-          var l15 = Math.round(lrel / 15) * 15, ldeg = Math.abs(lrel - l15) <= 2 ? l15 : Math.round(lrel), lL = Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]);
+          var l15 = Math.round(lrel / 15) * 15, ldeg = Math.abs(lrel - l15) <= 3 ? l15 : Math.round(lrel), lL = Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]);
           if (V.bg) lL = Math.max(V.gz / 2, Math.round(lL / (V.gz / 2)) * (V.gz / 2));
           var lan = lref + ldeg * Math.PI / 180; lnp = [lfx[0] + lL * Math.cos(lan), lfx[1] + lL * Math.sin(lan)];
         }
