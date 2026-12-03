@@ -249,7 +249,7 @@ window.WB = (function () {
     }
     else if (sh === 'pvd') {
       var dfc = o.ng ? '#d6336c' : '#1c7ed6', dd0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); dd0.fl = dfc; dd0.col = shade(dfc, -0.25); dd0.sw = 1.5;
-      if (o.v) { var dt = ncTxt(o.v); L.push({ t: 'x', x: w / 2, y: h / 2, s: dt, fs: Math.min(h * 0.5, w * 0.8 / Math.max(1, dt.length) / 0.58), col: '#ffffff' }); }
+      if (o.v) { var dt = (o.ng ? '-' : '') + ncTxt(o.v); L.push({ t: 'x', x: w / 2, y: h / 2, s: dt, fs: Math.min(h * 0.5, w * 0.8 / Math.max(1, dt.length) / 0.58), col: '#ffffff' }); }
     }
     else if (sh === 'ctr') { var cc0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); cc0.fl = o.fc || '#f08c00'; cc0.col = shade(o.fc || '#f08c00', -0.25); cc0.sw = 1.5; }
     else if (sh === 'pvc') {
