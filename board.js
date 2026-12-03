@@ -1282,7 +1282,13 @@ window.WB = (function () {
         var LE = lineEnds(D.orig), lmi = D.h === 'lp1' ? 1 : 0, lfx = LE[1 - lmi], lnp = [p[0], p[1]], lsn = lineSnap(lnp, D.orig.id);
         /* 固定的那一端如果和別條線接著：夾角吸到整數度（接近 15° 的倍數再吸過去），長度不變 */
         var ljo = null; V.objs.forEach(function (q) { if (ljo || q.id === D.orig.id || q.hd || !isLine(q)) return; var F = lineEnds(q); for (var k = 0; k < 2; k++) if (Math.hypot(F[k][0] - lfx[0], F[k][1] - lfx[1]) < 1.5) { ljo = F[1 - k]; return; } });
+        /* 方向接近水平或垂直（3° 以內）就先吸正，延長出去一定沿著水平線、垂直線走 */
+        var lab = Math.atan2(lnp[1] - lfx[1], lnp[0] - lfx[0]) * 180 / Math.PI, lax = Math.round(lab / 90) * 90, lLen = Math.hypot(lnp[0] - lfx[0], lnp[1] - lfx[1]);
         if (lsn) lnp = lsn.p.slice();
+        else if (Math.abs(lab - lax) <= 3) {
+          if (V.bg) { var lst = Math.abs(lfx[0] / V.gz - Math.round(lfx[0] / V.gz)) < 0.01 && Math.abs(lfx[1] / V.gz - Math.round(lfx[1] / V.gz)) < 0.01 ? V.gz : V.gz / 2; lLen = Math.max(lst, Math.round(lLen / lst) * lst); }
+          var lrad = lax * Math.PI / 180; lnp = [lfx[0] + Math.round(Math.cos(lrad)) * lLen, lfx[1] + Math.round(Math.sin(lrad)) * lLen];
+        }
         else if (ljo) {
           var lref = Math.atan2(ljo[1] - lfx[1], ljo[0] - lfx[0]), lcur = Math.atan2(lnp[1] - lfx[1], lnp[0] - lfx[0]), lrel = (lcur - lref) * 180 / Math.PI;
           while (lrel > 180) lrel -= 360; while (lrel < -180) lrel += 360;
