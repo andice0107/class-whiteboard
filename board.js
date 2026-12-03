@@ -798,6 +798,7 @@ window.WB = (function () {
       var lb = b.querySelector('.szl');
       var gz0 = V.gz || 40;
       if (lb) lb.textContent = /^(b10|lcube|tframe|pvt)$/.test(o.shape) ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
+      if (isLine(o)) lineLabelPlace(o, b);
     }
     /* 分數條碰到別的分數條會吸過去（接在左右或上下）；分數圓靠近別的分數圓時圓心會對齊 */
     /* 數字方塊、連結方塊：同一種（平面／立體、同樣小格大小）靠近時正面貼齊（左右接、上下疊） */
@@ -866,6 +867,24 @@ window.WB = (function () {
       if (best) { pt.x = best.x; pt.y = best.y; }
     }
     /* 角度工具與圓規的特殊把手位置（框內的座標） */
+    /* 線段的「長幾格」標籤：放在線的旁邊、避開夾角那一側，不會蓋住度數 */
+    function lineLabelPlace(o, b) {
+      var lb = b.querySelector('.szl'); if (!lb || !lb.textContent) return;
+      var E = lineEnds(o), dx = E[1][0] - E[0][0], dy = E[1][1] - E[0][1], len = Math.hypot(dx, dy) || 1, u = [dx / len, dy / len], n = [-u[1], u[0]], J = lineJoints(o, V.objs), bis = [0, 0], t = 0.5, at = [0, 0];
+      J.forEach(function (q) { var ua = [q.a[0] - q.j[0], q.a[1] - q.j[1]], ub = [q.b[0] - q.j[0], q.b[1] - q.j[1]], la = Math.hypot(ua[0], ua[1]) || 1, lb2 = Math.hypot(ub[0], ub[1]) || 1; bis[0] += ua[0] / la + ub[0] / lb2; bis[1] += ua[1] / la + ub[1] / lb2; if (Math.hypot(q.j[0] - E[0][0], q.j[1] - E[0][1]) < 2) at[0] = 1; else at[1] = 1; });
+      if (at[0] && !at[1]) t = 0.7; else if (at[1] && !at[0]) t = 0.3;
+      var LW = lb.offsetWidth || 80, LH = lb.offsetHeight || 22, inv = 1 / Math.max(0.2, (V.vp && V.vp.z) || 1);
+      /* 標籤在線的哪一邊：先避開夾角；如果那一邊是上面（旋轉鈕和⋯在上面），而且離接點夠遠，就改放夾角那一邊 */
+      var sg = J.length ? (n[0] * bis[0] + n[1] * bis[1] > 0 ? -1 : 1) : (n[1] < 0 || (n[1] === 0 && n[0] < 0) ? -1 : 1);
+      var halfAlong = Math.abs(u[0]) * LW / 2 + Math.abs(u[1]) * LH / 2, nearJ = Math.min(at[0] ? t * len : 1e9, at[1] ? (1 - t) * len : 1e9) - halfAlong;
+      var up = n[1] * sg < -0.5, extra = 0;
+      if (up && J.length) { if (nearJ > 75 * inv) sg = -sg; else extra = 50 * inv; }
+      else if (up) extra = 50 * inv;
+      var off = 12 * inv + Math.abs(n[0]) * LW / 2 + Math.abs(n[1]) * LH / 2 + extra;
+      var px = E[0][0] + dx * t + n[0] * sg * off, py = E[0][1] + dy * t + n[1] * sg * off;
+      var th = -(o.r || 0) * Math.PI / 180, cx = o.x + o.w / 2, cy = o.y + o.h / 2, rx = px - cx, ry = py - cy;
+      lb.style.left = (rx * Math.cos(th) - ry * Math.sin(th) + o.w / 2) + 'px'; lb.style.top = (rx * Math.sin(th) + ry * Math.cos(th) + o.h / 2) + 'px'; lb.style.marginTop = '0'; lb.style.transform = 'translate(-50%,-50%)';
+    }
     function xhPlace(o, b) {
       var hs = b.querySelectorAll('.xh'); if (!hs.length) return;
       var pos2 = [];
