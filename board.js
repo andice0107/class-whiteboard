@@ -155,6 +155,16 @@ window.WB = (function () {
   /* 由起點 T、終點 H 算回線段的位置大小 */
   function lineFrom(T, H) { var dx = H[0] - T[0], dy = H[1] - T[1], r2 = function (v) { return Math.round(v * 100) / 100; }; return { x: r2(Math.min(T[0], H[0])), y: r2(Math.min(T[1], H[1])), w: r2(Math.max(1, Math.abs(dx))), h: r2(Math.max(1, Math.abs(dy))), r: 0, fx: dx < 0, dir: dy >= 0 ? 1 : -1 }; }
   function isLine(o) { return o && o.k === 'g' && (o.shape === 'line' || o.shape === 'arrow'); }
+  /* 和別條線端點接起來的地方：[{ j: 接點, a: 這條線另一端, b: 那條線另一端, q: 那條線 }] */
+  function lineJoints(o, objs) {
+    var E = lineEnds(o), out = [];
+    (objs || []).forEach(function (q) {
+      if (q.id === o.id || q.hd || !isLine(q)) return; var F = lineEnds(q);
+      for (var i = 0; i < 2; i++) for (var k = 0; k < 2; k++) if (Math.hypot(E[i][0] - F[k][0], E[i][1] - F[k][1]) < 1.5) out.push({ j: E[i], a: E[1 - i], b: F[1 - k], q: q });
+    });
+    return out;
+  }
+  function lineAngTxt(d) { var r = Math.round(d * 10) / 10; return (Math.abs(r - Math.round(r)) < 0.05 ? String(Math.round(r)) : r.toFixed(1)) + '°'; }
   /* 位值板（進位／借位）：cols 欄，由左到右 10^(lo+cols-1)…10^lo；圓點 pvd：v＝位值、ng＝負數（粉色） */
   var PVOBJS = null;
   function pvtPl(t, i) { var n = t.cols || 3; return Math.pow(10, (t.lo || 0) + n - 1 - i); }
@@ -316,6 +326,23 @@ window.WB = (function () {
       var a0 = o.dir === -1 ? [0, h] : [0, 0], a1 = o.dir === -1 ? [w, 0] : [w, h];
       poly([a0, a1], false);
       if (sh === 'arrow') { var ang = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]), hl = Math.max(14, (o.sw || 3) * 4); poly([[a1[0] - hl * Math.cos(ang - 0.45), a1[1] - hl * Math.sin(ang - 0.45)], a1, [a1[0] - hl * Math.cos(ang + 0.45), a1[1] - hl * Math.sin(ang + 0.45)]], false); }
+      if (PVOBJS) {
+        /* 夾角度數：這條線打開 ang，或接著的那條打開而且輪到這條來畫（避免畫兩次） */
+        var lth = (o.r || 0) * Math.PI / 180, lc = Math.cos(-lth), ls = Math.sin(-lth);
+        var toL = function (P) { var dx = P[0] - (o.x + w / 2), dy = P[1] - (o.y + h / 2), lx = dx * lc - dy * ls, ly = dx * ls + dy * lc; if (o.fx) lx = -lx; return [lx + w / 2, ly + h / 2]; };
+        lineJoints(o, PVOBJS).forEach(function (J) {
+          var q = J.q; if (!o.ang && !q.ang) return; if (q.ang && (!o.ang || q.id < o.id)) return;
+          var t1 = Math.atan2(J.a[1] - J.j[1], J.a[0] - J.j[0]), t2 = Math.atan2(J.b[1] - J.j[1], J.b[0] - J.j[0]), dt = t2 - t1;
+          while (dt > Math.PI) dt -= 2 * Math.PI; while (dt < -Math.PI) dt += 2 * Math.PI;
+          var la = Math.hypot(J.a[0] - J.j[0], J.a[1] - J.j[1]), lb = Math.hypot(J.b[0] - J.j[0], J.b[1] - J.j[1]), R = Math.max(14, Math.min(42, la * 0.4, lb * 0.4)), deg = Math.abs(dt) * 180 / Math.PI;
+          var col = o.angc || '#e03131', pts = [];
+          if (Math.abs(deg - 90) < 0.05) { var u1 = [Math.cos(t1), Math.sin(t1)], u2 = [Math.cos(t2), Math.sin(t2)], R2 = R * 0.6; pts = [[J.j[0] + u1[0] * R2, J.j[1] + u1[1] * R2], [J.j[0] + (u1[0] + u2[0]) * R2, J.j[1] + (u1[1] + u2[1]) * R2], [J.j[0] + u2[0] * R2, J.j[1] + u2[1] * R2]]; }
+          else for (var ai = 0; ai <= 24; ai++) { var aa = t1 + dt * ai / 24; pts.push([J.j[0] + R * Math.cos(aa), J.j[1] + R * Math.sin(aa)]); }
+          var ap = poly(pts.map(toL), false); ap.col = col; ap.sw = 2.5;
+          var bm = t1 + dt / 2, fs0 = 22, lr = R + fs0 * 0.95, lp = toL([J.j[0] + lr * Math.cos(bm), J.j[1] + lr * Math.sin(bm)]);
+          L.push({ t: 'x', x: lp[0], y: lp[1], s: lineAngTxt(deg), fs: fs0, col: col, halo: true });
+        });
+      }
     } else if (sh === 'grid') {
       poly([[0, 0], [w, 0], [w, h], [0, h]]);
       var r = o.rows || 2, c = o.cols || 2;
@@ -1954,5 +1981,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { pvtGeo: pvtGeo, pvtKids: pvtKids, pvtVal: pvtVal, pvtPl: pvtPl, ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { lineJoints: function (o, objs) { return isLine(o) ? lineJoints(o, objs) : []; }, pvtGeo: pvtGeo, pvtKids: pvtKids, pvtVal: pvtVal, pvtPl: pvtPl, ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
