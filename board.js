@@ -145,6 +145,8 @@ window.WB = (function () {
     return { a: a, b: b, c: c, U: U, dx: B10_DX * U, dy: B10_DY * U, fy: c * B10_DY * U };
   }
   function b10Val(o) { if (o.shape === 'lcube') return 1; if (o.shape !== 'b10') return 0; return o.u || (o.a || 1) * (o.b || 1) * Math.max(1, o.c || 1); }
+  /* 數位框架裡的圓片：圓心落在框內的都算 */
+  function tfKids(f, objs) { return (objs || []).filter(function (q) { if (q.shape !== 'ctr' || q.hd) return false; var cx = q.x + q.w / 2, cy = q.y + q.h / 2; return cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h; }); }
   function pvcDigits(v) { v = Math.max(0, Math.round(+v || 0)); var s = String(v), out = []; for (var i = 0; i < s.length; i++) { var pl = Math.pow(10, s.length - 1 - i); if (+s[i] || s.length === 1) out.push([+s[i], pl]); } return out; }
   function compHinge(o) { return Math.max(70, o.w * 0.42); }
   function circPts(cx, cy, R, a0, a1, n) { var out = []; for (var i = 0; i <= n; i++) { var a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]); } return out; }
@@ -192,6 +194,16 @@ window.WB = (function () {
         var h1 = poly(hp); h1.fl = hole; h1.col = 'none'; var h2 = poly(hs); h2.fl = shade(hole, -0.2); h2.col = 'none';
       }
     }
+    else if (sh === 'tframe') {
+      /* 數位框架：cols×rows 格，圓片可以放進格子 */
+      var TC = o.cols || 5, TR = o.rows || 2, tcw = w / TC, tch = h / TR, tbw = Math.max(3, Math.min(8, Math.min(tcw, tch) * 0.07));
+      var tf0 = poly([[0, 0], [w, 0], [w, h], [0, h]]); tf0.fl = o.fc || '#ffffff'; tf0.col = 'none';
+      for (var ti = 1; ti < TC; ti++) { var tl = poly([[ti * tcw, 0], [ti * tcw, h]], false); tl.col = '#adb5bd'; tl.sw = 2; }
+      for (var tj = 1; tj < TR; tj++) { var tl2 = poly([[0, tj * tch], [w, tj * tch]], false); tl2.col = '#adb5bd'; tl2.sw = 2; }
+      if (TC === 10 || (TC > 5 && TC % 5 === 0)) for (var t5 = 5; t5 < TC; t5 += 5) { var tl3 = poly([[t5 * tcw, 0], [t5 * tcw, h]], false); tl3.col = o.sc || '#1f2333'; tl3.sw = tbw * 0.6; }
+      var tfo = poly([[0, 0], [w, 0], [w, h], [0, h]]); tfo.col = o.sc || '#1f2333'; tfo.sw = tbw; tfo.fl = 'none';
+    }
+    else if (sh === 'ctr') { var cc0 = poly(circPts(w / 2, h / 2, Math.min(w, h) / 2, 0, 360, 48).slice(0, 48)); cc0.fl = o.fc || '#f08c00'; cc0.col = shade(o.fc || '#f08c00', -0.25); cc0.sw = 1.5; }
     else if (sh === 'pvc') {
       /* 展開數字卡：合起來是一張 555；展開是 500／50／5 一張疊一張 */
       var DG = pvcDigits(o.v == null ? 0 : o.v), PC = { 1: '#e8590c', 10: '#1971c2', 100: '#2b8a3e', 1000: '#6741d9' }, rows = o.ex ? DG.length : 1, rh = h / rows;
@@ -638,7 +650,7 @@ window.WB = (function () {
         e.classList.toggle('sel', V.sel === o.id);
         e.classList.toggle('mine', !!(opt.canEdit && opt.canEdit(o)));
         e.classList.toggle('lk', !!o.lk);
-        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube)$/.test(o.shape));
+        e.classList.toggle('shit', o.k === 'g' && /^(fpie|angle|carc|compass|b10|lcube|ctr)$/.test(o.shape));
         e.classList.toggle('hd', !!o.hd && !!opt.showHidden); e.style.display = (o.hd && !opt.showHidden) ? 'none' : '';
         if (o.k === 'i') { var im = e.firstChild, src = imgs[o.src] || ''; if (o.an) gifRender(e, o, im, src); else if (im.getAttribute('src') !== src) { if (src) im.src = src; else im.removeAttribute('src'); } e.classList.toggle('loading', !src);
           var cr = o.cr, st = im.style;
@@ -690,7 +702,7 @@ window.WB = (function () {
       var key = o.id + (o.lk ? 'L' : '') + (opt.onContext ? 'M' : '') + (spk ? 'S' : '');
       if (sel._id !== key) {
         sel.innerHTML = o.lk ? '<div class="box lk"><i class="lkb" data-h="menu">🔒</i>' + spk + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>'
-          : '<div class="box">' + spk + '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + (o.shape === 'angle' ? '<i class="h xh" data-h="ag1" title="拖這裡轉動一條邊"></i><i class="h xh" data-h="ag2" title="拖這裡轉動另一條邊"></i>' : '') + (o.shape === 'clock' ? '<i class="h xh ckh" data-h="ckh" title="拖時針"></i><i class="h xh ckm" data-h="ckm" title="拖分針"></i><i class="h xh cks" data-h="cks" title="拖秒針"></i>' : '') + (o.shape === 'compass' ? '<i class="h xh cpen" data-h="cpen" title="拖筆尖：改半徑（不會畫線）"></i><i class="h xh cdraw" data-h="cdraw" title="拖這個把手轉圈：畫出圓或弧"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
+          : '<div class="box">' + spk + '<i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i>' + (o.k === 't' || o.shape === 'tframe' ? '<i class="h eg-n" data-h="n"></i><i class="h eg-s" data-h="s"></i><i class="h eg-e" data-h="e"></i><i class="h eg-w" data-h="w"></i>' : '') + (o.shape === 'numline' ? '<i class="h nl" data-h="nl" title="往左右拉：增加或減少左邊的數字"></i><i class="h nr" data-h="nr" title="往左右拉：增加或減少右邊的數字"></i>' : '') + (o.shape === 'angle' ? '<i class="h xh" data-h="ag1" title="拖這裡轉動一條邊"></i><i class="h xh" data-h="ag2" title="拖這裡轉動另一條邊"></i>' : '') + (o.shape === 'clock' ? '<i class="h xh ckh" data-h="ckh" title="拖時針"></i><i class="h xh ckm" data-h="ckm" title="拖分針"></i><i class="h xh cks" data-h="cks" title="拖秒針"></i>' : '') + (o.shape === 'compass' ? '<i class="h xh cpen" data-h="cpen" title="拖筆尖：改半徑（不會畫線）"></i><i class="h xh cdraw" data-h="cdraw" title="拖這個把手轉圈：畫出圓或弧"></i>' : '') + '<i class="rot" data-h="rot">⟳</i>' + (opt.onContext ? '<i class="mnu" data-h="menu">⋯</i>' : '') + '<span class="szl"></span></div>';
         sel._id = key;
       }
       var b = sel.firstChild;
@@ -699,7 +711,7 @@ window.WB = (function () {
       xhPlace(o, b);
       var lb = b.querySelector('.szl');
       var gz0 = V.gz || 40;
-      if (lb) lb.textContent = (o.shape === 'b10' || o.shape === 'lcube') ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
+      if (lb) lb.textContent = /^(b10|lcube|tframe)$/.test(o.shape) ? gridLen(o) : V.bg ? gridLen(o) || '寬 ' + +(o.w / gz0).toFixed(1) + ' 格 × 高 ' + +(o.h / gz0).toFixed(1) + ' 格　位置 (' + +(o.x / gz0).toFixed(1) + ', ' + +(o.y / gz0).toFixed(1) + ')' : '';
     }
     /* 分數條碰到別的分數條會吸過去（接在左右或上下）；分數圓靠近別的分數圓時圓心會對齊 */
     /* 數字方塊、連結方塊：同一種（平面／立體、同樣小格大小）靠近時正面貼齊（左右接、上下疊） */
@@ -716,8 +728,19 @@ window.WB = (function () {
       });
       if (best) { pt.x = Math.round(best.x * 100) / 100; pt.y = Math.round(best.y * 100) / 100; }
     }
+    /* 圓片拖到數位框架上：貼到最近的格子正中間 */
+    function ctrMagnet(O, pt) {
+      if (O.shape !== 'ctr') return;
+      var cx = pt.x + O.w / 2, cy = pt.y + O.h / 2;
+      for (var i = V.objs.length - 1; i >= 0; i--) {
+        var f = V.objs[i]; if (f.shape !== 'tframe' || f.hd || f.r) continue;
+        if (cx < f.x || cx > f.x + f.w || cy < f.y || cy > f.y + f.h) continue;
+        var cw = f.w / (f.cols || 5), ch = f.h / (f.rows || 2), ci = Math.min((f.cols || 5) - 1, Math.floor((cx - f.x) / cw)), cj = Math.min((f.rows || 2) - 1, Math.floor((cy - f.y) / ch));
+        pt.x = Math.round((f.x + (ci + 0.5) * cw - O.w / 2) * 100) / 100; pt.y = Math.round((f.y + (cj + 0.5) * ch - O.h / 2) * 100) / 100; return;
+      }
+    }
     function frMagnet(O, pt) {
-      blkMagnet(O, pt);
+      blkMagnet(O, pt); ctrMagnet(O, pt);
       if (O.shape !== 'fbar' && O.shape !== 'fpie') return;
       var M = 16, best = null;
       V.objs.forEach(function (q) {
@@ -751,6 +774,7 @@ window.WB = (function () {
       var gz = V.gz || 40;
       if (o.shape === 'numline' && o.gs) { var rt = o.gs / gz; return rt >= 0.999 ? '數線每一小段 = ' + +rt.toFixed(1) + ' 格' : '1 格 = 數線 ' + +(1 / rt).toFixed(1) + ' 小段'; }
       if (o.shape === 'b10' || o.shape === 'lcube') return '🔢 ' + b10Val(o);
+      if (o.shape === 'tframe') return '🔢 ' + tfKids(o, V.objs).length + ' / ' + (o.cols || 5) * (o.rows || 2) + ' 格';
       if (o.shape === 'arc') return '↷ 跨 ' + +(o.w / gz).toFixed(1) + ' 格';
       if (o.shape === 'compass' || o.shape === 'carc') return '⟟ 半徑 ' + +(o.w / 2 / gz).toFixed(2) + ' 格';
       if (o.shape !== 'line' && o.shape !== 'arrow') return '';
@@ -1061,7 +1085,7 @@ window.WB = (function () {
         var ra = (D.orig.r || 0) + D.sweep;
         compDraw = { cx: D.cx, cy: D.cy, R: D.orig.w / 2, a0: D.orig.r || 0, as: D.sweep, c: D.orig.pc || '#1971c2', sw: D.orig.pw || 3 };
         patch = { r: Math.round(((ra % 360) + 360) % 360 * 10) / 10 };
-      } else if (D.orig.k === 't' && /^[nsew]$/.test(D.h)) {
+      } else if ((D.orig.k === 't' || D.orig.shape === 'tframe') && /^[nsew]$/.test(D.h)) {
         /* 文字框的邊中間控制點：只改框的大小，字不動 */
         var ddx2 = p[0] - D.cx, ddy2 = p[1] - D.cy, cc = Math.cos(-D.th), ss = Math.sin(-D.th), lx3 = ddx2 * cc - ddy2 * ss, ly3 = ddx2 * ss + ddy2 * cc;
         var ew = D.h === 'e' || D.h === 'w', sgn = (D.h === 'e' || D.h === 's') ? 1 : -1, nW = D.orig.w, nH = D.orig.h, mx3 = 0, my3 = 0;
@@ -1092,8 +1116,20 @@ window.WB = (function () {
         else if (D.h === 'move') { patch.x = sn(patch.x); patch.y = sn(patch.y); }
         else if (D.orig.k !== 'i' && !D.orig.r && !D.orig.ar) { var x2 = sn(patch.x + patch.w), y2 = sn(patch.y + patch.h); patch.x = sn(patch.x); patch.y = sn(patch.y); patch.w = Math.max(G, x2 - patch.x); patch.h = Math.max(G, y2 - patch.y); }
       }
+      if (D.orig.shape === 'tframe' && D.h !== 'move' && D.h !== 'rot' && patch.w) {
+        /* 數位框架：拉邊或角＝增減格子數，格子大小不變 */
+        var tcs = D.orig.w / (D.orig.cols || 5), tco = Math.max(1, Math.min(20, Math.round(patch.w / tcs))), tro = Math.max(1, Math.min(10, Math.round(patch.h / tcs)));
+        var tW = Math.round(tco * tcs * 100) / 100, tH = Math.round(tro * tcs * 100) / 100;
+        patch = { cols: tco, rows: tro, w: tW, h: tH, x: D.h.indexOf('w') >= 0 ? D.orig.x + D.orig.w - tW : D.orig.x, y: D.h.indexOf('n') >= 0 ? D.orig.y + D.orig.h - tH : D.orig.y };
+      }
       if (D.h === 'move') frMagnet(D.orig, patch);
       var sync = Date.now() - lastSync > 150; if (sync) lastSync = Date.now();
+      if (D.h === 'move' && D.orig.shape === 'tframe') {
+        /* 搬框架時，框裡的圓片一起走 */
+        if (!D.kids) D.kids = tfKids(D.orig, V.objs).filter(function (q) { return !q.lk; });
+        var kdx = patch.x - D.orig.x, kdy = patch.y - D.orig.y;
+        D.kids.forEach(function (k0) { var kq = find(k0.id); if (kq) change(kq, { x: k0.x + kdx, y: k0.y + kdy }, false, null, !sync); });
+      }
       D.o = change(o, patch, false, null, !sync);
     }
     function onUp(e) {
@@ -1123,6 +1159,12 @@ window.WB = (function () {
         return;
       }
       if (!D.moved) { if (D.link && D.h === 'move') window.open(D.link.href, '_blank', 'noopener'); else if (o && o.an && D.h === 'move' && e.button === 0) gifToggle(o); else if (o && (o.k === 't' || o.k === 'n' || o.k === 'g') && o.txt && D.h === 'move' && e.button === 0 && opt.onTextClick) opt.onTextClick(o); return; }
+      if (o && D.kids && D.kids.length) {
+        var kAdd = [o], kRem = [D.orig];
+        D.kids.forEach(function (k0) { var kq = find(k0.id); if (kq) { kAdd.push(kq); kRem.push(k0); } });
+        if (opt.onOp) { hist().push({ add: kAdd, rem: kRem }); opt.onOp(V.bid, { del: kAdd.map(function (q) { return q.id; }), add: kAdd }); }
+        return;
+      }
       if (o) change(o, {}, true, D.orig);
     }
     /* 學生：沒有拖拉權限時，點一下動圖在自己這邊播放／暫停 */
@@ -1728,5 +1770,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
