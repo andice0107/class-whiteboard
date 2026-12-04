@@ -228,6 +228,8 @@ body.pages-closed .pages{display:none}
 .wb-vbar{display:none}
 .selecting .wb-v .wb-vbar{display:flex;align-items:center;justify-content:center;position:absolute;left:0;right:0;bottom:100%;height:calc(30px * var(--inv,1));background:#3157d5;color:#fff;font-size:calc(14px * var(--inv,1));font-weight:700;border-radius:calc(8px * var(--inv,1)) calc(8px * var(--inv,1)) 0 0;cursor:move;pointer-events:auto}
 body.student .wb-v iframe{pointer-events:none!important}
+body.student .wb-v iframe.wb-hframe{pointer-events:auto!important}
+.wb-v iframe.wb-hframe{background:#fff}
 .own-select .wb-obj:not(.mine){pointer-events:none}
 .own-select .wb-obj:not(.mine) a{pointer-events:none}
 /* 任務指派 */

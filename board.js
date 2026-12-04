@@ -33,13 +33,14 @@ window.WB = (function () {
   }
   function ffam(id) { return /^fn[A-Za-z0-9_]+$/.test(id || '') ? "'wbf-" + id + "',sans-serif" : ''; }
   function ffs(o) { return o && /^fn[A-Za-z0-9_]+$/.test(o.ff || '') && typeof document !== 'undefined' && document.fonts ? '"wbf-' + o.ff + '",' : ''; }
+  function htmlOf(d) { var i = d.indexOf(','); if (i < 0) return d; var head = d.slice(0, i), body = d.slice(i + 1); if (!/;base64$/i.test(head)) { try { return decodeURIComponent(body); } catch (x) { return body; } } try { var bin = atob(body), u = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return new TextDecoder('utf-8').decode(u); } catch (x) { return ''; } }
   function setImg(id, d) { imgs[id] = d; delete imgEls[id]; if (/^fn/.test(id)) ensureFont(id); imgWait.forEach(function (f) { f(id); }); }
   function imgEl(id) {
     if (imgEls[id]) return imgEls[id];
     if (!imgs[id]) return null;
     var im = new Image(); im.onload = function () { imgWait.forEach(function (f) { f(id); }); }; im.src = imgs[id]; imgEls[id] = im; return im;
   }
-  function missingImgs(objs) { var m = {}; objs.forEach(function (o) { if ((o.k === 'i' || (o.k === 'v' && o.src)) && !imgs[o.src]) m[o.src] = 1; if (o.ff && !imgs[o.ff]) m[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f && !imgs[r.f]) m[r.f] = 1; }); }); }); return Object.keys(m); }
+  function missingImgs(objs) { var m = {}; objs.forEach(function (o) { if ((o.k === 'i' || (o.k === 'v' && o.src)) && !imgs[o.src]) m[o.src] = 1; if (o.hf && !imgs[o.hf]) m[o.hf] = 1; if (o.ff && !imgs[o.ff]) m[o.ff] = 1; if (o.rt) o.rt.forEach(function (ln) { (ln || []).forEach(function (r) { if (r.f && !imgs[r.f]) m[r.f] = 1; }); }); }); return Object.keys(m); }
   var URL_RE = /(https?:\/\/[^\s<>"'，。、；！？）」』]+|www\.[^\s<>"'，。、；！？）」』]+)/g;
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function linkify(t) {
@@ -701,6 +702,15 @@ window.WB = (function () {
           e = document.createElement('div'); e.className = 'wb-obj wb-' + o.k; e.dataset.id = o.id;
           if (o.k === 'i') e.appendChild(document.createElement('img'));
           else if (o.k === 'g') e.appendChild(document.createElement('div')).className = 'wb-svg';
+          else if (o.k === 'v' && o.hf) {
+            /* 網頁動畫（.html）：放在隔離的小視窗裡播放，老師和學生都看得到 */
+            var hfr = document.createElement('iframe'); hfr.setAttribute('sandbox', 'allow-scripts allow-pointer-lock'); hfr.allow = 'autoplay; fullscreen'; hfr.className = 'wb-hframe'; e.appendChild(hfr);
+            var hw = document.createElement('div'); hw.className = 'wb-vposter wb-hwait'; hw.textContent = '🎬 動畫載入中…'; e.appendChild(hw);
+            e._hload = function (force) { var d = imgs[o.hf]; if (!d) { hw.style.display = ''; return; } if (hfr._d === d && !force) return; hfr._d = d; hw.style.display = 'none'; hfr.srcdoc = htmlOf(d); };
+            e._hload();
+            e.appendChild(document.createElement('div')).className = 'wb-vbar';
+            e.lastChild.textContent = '🖐️ 拖這條移動動畫';
+          }
           else if (o.k === 'v' && o.vf) {
             /* 上傳的影片檔：老師端用內建播放器播放；學生端看到預覽圖（影片檔不傳給學生） */
             if (opt.vfUrl) {
@@ -747,6 +757,7 @@ window.WB = (function () {
           var bd = e.querySelector('.wb-ibd');
           if (o.bd) { if (!bd) { bd = document.createElement('div'); bd.className = 'wb-ibd'; e.appendChild(bd); } bd.style.border = (o.bw || 4) + 'px solid ' + o.bd; bd.style.borderRadius = o.rd ? o.rd + 'px' : ''; }
           else if (bd) bd.remove(); }
+        else if (o.k === 'v' && o.hf) { if (e._hload) { if (e._hn !== o.hn) { e._hn = o.hn; e._hload(true); } else e._hload(); } }
         else if (o.k === 'v' && o.vf) { var pv = e.querySelector('.wb-vposter'); if (pv) { var ps = imgs[o.src] || ''; if (pv._s !== ps) { pv._s = ps; pv.style.backgroundImage = ps ? 'url(' + ps + ')' : ''; } } }
         else if (o.k === 'v') { e.classList.toggle('sp', !!o.sp); var vc = e.querySelector('.wb-vcover'); if (vc) vc.style.display = (opt.lockVideos && !o.sp && !e._tplay) ? '' : 'none'; /* iframe 不重建，避免影片重新載入 */ }
         else {
