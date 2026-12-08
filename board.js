@@ -1268,6 +1268,7 @@ window.WB = (function () {
       if (hovId && !hovT) hovT = setTimeout(hovHide, 700);
     }
     stage.addEventListener('pointerleave', function () { if (hovId && !hovT) hovT = setTimeout(hovHide, 700); });
+    stage.addEventListener('pointerover', function (e) { if (e.target && e.target.tagName === 'IFRAME') hovCheck(e); });
     function onMove(e) {
       hovCheck(e);
       if (gdrag && e.pointerId === gdrag.id) return groupMove(e);
