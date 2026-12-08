@@ -723,6 +723,7 @@ body.student .wb-v video{pointer-events:none!important}
 
 /* 文字框角落的小喇叭（點一下唸出整個文字框） */
 .wb-sel .spk{position:absolute;left:calc(-14px * var(--inv,1));top:calc(-52px * var(--inv,1));width:calc(32px * var(--inv,1));height:calc(32px * var(--inv,1));background:#3157d5;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:calc(17px * var(--inv,1));pointer-events:auto;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.wb-hov .box.hv{outline:calc(2px * var(--inv,1)) dashed #3157d5;outline-offset:calc(3px * var(--inv,1))}
 .wb-sel .box.lk .spk{left:calc(22px * var(--inv,1));top:calc(-16px * var(--inv,1))}
 /* 分數圓、角度、圓規：只有畫出來的地方能點（疊在一起時點得到下面那塊） */
 .selecting .wb-obj.shit{pointer-events:none}

@@ -621,7 +621,8 @@ window.WB = (function () {
     var layer = document.createElement('div'); layer.className = 'wb-objs';
     var sel = document.createElement('div'); sel.className = 'wb-sel';
     var vlayer = document.createElement('div'); vlayer.className = 'wb-objs wb-vids';
-    stage.appendChild(bgl); stage.appendChild(layer); stage.appendChild(base); stage.appendChild(top); stage.appendChild(vlayer); stage.appendChild(sel); host.appendChild(stage);
+    var hov = document.createElement('div'); hov.className = 'wb-sel wb-hov';
+    stage.appendChild(bgl); stage.appendChild(layer); stage.appendChild(base); stage.appendChild(top); stage.appendChild(vlayer); stage.appendChild(hov); stage.appendChild(sel); host.appendChild(stage);
     var bctx = base.getContext('2d'), tctx = top.getContext('2d');
     var V = { objs: [], bid: null, tool: { mode: 'pen', color: '#111', width: 4 }, editable: false, hist: {} };
     var scale = 1, dpr = 1, dirty = true, lives = {}, mine = null, erasing = null, shaping = null, zooming = null, lasso = null, lassoPid = null, lassoBase = null, lassoRect = false;
@@ -629,7 +630,7 @@ window.WB = (function () {
     function S_() { return scale * V.vp.z; }
     function applyVp() {
       var s = S_();
-      [bgl, layer, vlayer, sel].forEach(function (l) { l.style.transform = 'scale(' + s + ') translate(' + (-V.vp.x) + 'px,' + (-V.vp.y) + 'px)'; });
+      [bgl, layer, vlayer, hov, sel].forEach(function (l) { l.style.transform = 'scale(' + s + ') translate(' + (-V.vp.x) + 'px,' + (-V.vp.y) + 'px)'; });
       stage.style.setProperty('--inv', 1 / s);
       stage.classList.toggle('zoomed', V.vp.z > 1.001);
       dirty = true;
@@ -781,6 +782,7 @@ window.WB = (function () {
     function select(id) { if (V.sel === id) return; finishEdit(); if (id && V.multi) V.setMulti(null); V.sel = id; dirty = true; opt.onSelect && opt.onSelect(id ? find(id) : null); }
     V.select = select;
     function drawSel() {
+      if (hovId && (hovId === V.sel || !find(hovId))) hovHide();
       if (V.multi && (V.tool.mode === 'lasso' || V.tool.mode === 'select')) {
         var list = members(); if (!list.length) { V.setMulti(null); sel.innerHTML = ''; return; }
         var lk = list.some(function (o) { return o.lk; }), gk = 'G' + (lk ? 'L' : '') + V.multi.join(',');
@@ -1250,7 +1252,24 @@ window.WB = (function () {
       try { stage.setPointerCapture(e.pointerId); } catch (x) {}
     }
     var lkTap = null, nvTap = null, compDraw = null;
+    /* 唸讀打開時：滑鼠移到文字框上，不用點，就出現虛線框和角落的 🔊 */
+    var hovId = null, hovT = null;
+    function hovHide() { clearTimeout(hovT); hovT = null; if (hovId) { hovId = null; hov.innerHTML = ''; } }
+    function hovShow(o) {
+      clearTimeout(hovT); hovT = null;
+      if (hovId !== o.id) { hovId = o.id; hov.innerHTML = '<div class="box hv"><i class="spk" title="唸出這個文字框">🔊</i></div>'; hov.firstChild.firstChild.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); ev.preventDefault(); var q = find(hovId); if (q && opt.onSpeak) opt.onSpeak(q); }); }
+      var bx = hov.firstChild; bx.style.left = o.x + 'px'; bx.style.top = o.y + 'px'; bx.style.width = o.w + 'px'; bx.style.height = o.h + 'px'; bx.style.transform = 'rotate(' + (o.r || 0) + 'deg)';
+    }
+    function hovCheck(e) {
+      if (!(opt.ttsHover && opt.ttsHover()) || !opt.onSpeak || e.pointerType !== 'mouse' || e.buttons || dragStart || gdrag || lassoPid != null || V.tool.mode !== 'select' || editing) return hovHide();
+      if (hov.contains(e.target)) { clearTimeout(hovT); hovT = null; return; }
+      var hp = pos(e), oe = e.target.closest && e.target.closest('.wb-obj'), o = oe ? find(oe.dataset.id) : objAt(hp[0], hp[1], ['t', 'n', 'g']);
+      if (o && o.txt && /^[tng]$/.test(o.k) && !(o.k === 'g' && o.shape === 'zycell') && o.id !== V.sel && !(V.multi && V.multi.indexOf(o.id) >= 0)) return hovShow(o);
+      if (hovId && !hovT) hovT = setTimeout(hovHide, 700);
+    }
+    stage.addEventListener('pointerleave', function () { if (hovId && !hovT) hovT = setTimeout(hovHide, 700); });
     function onMove(e) {
+      hovCheck(e);
       if (gdrag && e.pointerId === gdrag.id) return groupMove(e);
       if (lassoPid != null && e.pointerId === lassoPid) { var lp = pos(e), ln = lasso.length; if (lassoRect) { if (Math.abs(lasso[0] - lp[0]) + Math.abs(lasso[1] - lp[1]) >= 3) lasso = [lasso[0], lasso[1], lp[0], lasso[1], lp[0], lp[1], lasso[0], lp[1]]; } else if (Math.abs(lasso[ln - 2] - lp[0]) + Math.abs(lasso[ln - 1] - lp[1]) >= 3) lasso.push(lp[0], lp[1]); dirty = true; return; }
       if (opt.mergedSelect && !dragStart && V.tool.mode === 'select' && e.pointerType === 'mouse' && !e.buttons) {
