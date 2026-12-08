@@ -743,3 +743,5 @@ body.student .wb-v video{pointer-events:none!important}
 .selecting .wb-obj.csrc,.wb-stage.selecting .wb-obj.csrc{cursor:copy}
 
 .wb-sel .h.lep{background:#ffe066;border-color:#e67700;cursor:crosshair}
+
+body.drag-file .wb-v iframe,body.drag-file .wb-v video{pointer-events:none!important}
