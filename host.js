@@ -3800,6 +3800,94 @@
     return true;
   }
   function stamp() { var d = new Date(); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2); }
+  /* ---------- 專案另存成 PDF 或圖片 ---------- */
+  function exBgImage(bg) {   /* 把頁面背景（格點、格線、田字格…）畫成一張圖：借用畫板背景層的樣式 */
+    return new Promise(function (res) {
+      var key = String(bg || '').split(':')[0]; if (!key) return res(null);
+      var bgl = document.querySelector('#board-host .wb-bgl'); if (!bgl) return res(null);
+      var old = V.bg ? (V.bg + ':' + (V.gz || 40) + ':' + (V.glv || 3)) : '';
+      var curP = S.pages.filter(function (p) { return 'P:' + p.id === V.bid; })[0]; if (curP) old = curP.bg || '';
+      V.setBg(bg); var cs = getComputedStyle(bgl);
+      var st = 'width:' + WB.W + 'px;height:' + WB.H + 'px;background-image:' + cs.backgroundImage + ';background-size:' + cs.backgroundSize + ';background-position:' + cs.backgroundPosition + ';background-repeat:' + cs.backgroundRepeat;
+      V.setBg(old);
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + WB.W + '" height="' + WB.H + '"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="' + st.replace(/"/g, "'") + '"></div></foreignObject></svg>';
+      var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); };
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  function exPageCanvas(p, sc) {
+    var ids = {}; (p.objs || []).forEach(function (o) { if (o.src) ids[o.src] = 1; });
+    var waits = Object.keys(ids).map(function (id) { return new Promise(function (res) { var im = WB.imgEl(id); if (!im || (im.complete && im.naturalWidth)) return res(); im.addEventListener('load', function () { res(); }); im.addEventListener('error', function () { res(); }); setTimeout(res, 8000); }); });
+    return Promise.all(waits).then(function () { return exBgImage(p.bg); }).then(function (bgIm) {
+      var cv = document.createElement('canvas'); cv.width = WB.W * sc; cv.height = WB.H * sc; var ctx = cv.getContext('2d');
+      WB.render(ctx, p.objs || [], sc, p.bc || '#fff', true);
+      if (bgIm) {   /* 背景線畫在最底層：先畫底色＋背景，再把內容疊上去 */
+        var c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; var x2 = c2.getContext('2d');
+        x2.fillStyle = p.bc || '#fff'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(bgIm, 0, 0, c2.width, c2.height);
+        var c3 = document.createElement('canvas'); c3.width = cv.width; c3.height = cv.height; WB.render(c3.getContext('2d'), p.objs || [], sc, null, true);
+        x2.drawImage(c3, 0, 0); return c2;
+      }
+      return cv;
+    });
+  }
+  function exB64ToBytes(d) { var b = atob(d.split(',')[1]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function exMakePdf(jpgs) {   /* 自己組一個最簡單的 PDF：每頁一張 JPEG 圖 */
+    var parts = [], off = 0, xref = [], enc = new TextEncoder();
+    function put(x) { var u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); off += u.length; }
+    var n = jpgs.length, PW = 960, PH = 540;
+    put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    function obj(id, body) { xref[id] = off; put(id + ' 0 obj\n'); body(); put('\nendobj\n'); }
+    obj(1, function () { put('<< /Type /Catalog /Pages 2 0 R >>'); });
+    obj(2, function () { var k = []; for (var i = 0; i < n; i++) k.push((3 + i * 3) + ' 0 R'); put('<< /Type /Pages /Count ' + n + ' /Kids [' + k.join(' ') + '] >>'); });
+    jpgs.forEach(function (j, i) {
+      var pid = 3 + i * 3, iid = pid + 1, cid = pid + 2, cs = 'q ' + PW + ' 0 0 ' + PH + ' 0 0 cm /Im0 Do Q';
+      obj(pid, function () { put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /Im0 ' + iid + ' 0 R >> >> /Contents ' + cid + ' 0 R >>'); });
+      obj(iid, function () { put('<< /Type /XObject /Subtype /Image /Width ' + j.w + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.b.length + ' >>\nstream\n'); put(j.b); put('\nendstream'); });
+      obj(cid, function () { put('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream'); });
+    });
+    var total = 3 + n * 3, xo = off, s = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+    for (var i = 1; i < total; i++) s += ('0000000000' + xref[i]).slice(-10) + ' 00000 n \n';
+    put(s + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xo + '\n%%EOF');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  var exCrcT = null;
+  function exCrc(u) { if (!exCrcT) { exCrcT = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; exCrcT[n] = c >>> 0; } } var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = exCrcT[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function exMakeZip(files) {   /* 不壓縮的 zip（圖片本來就壓縮過了），檔名用 UTF-8 */
+    var enc = new TextEncoder(), parts = [], cen = [], off = 0;
+    function le(v, n) { var a = new Uint8Array(n); for (var i = 0; i < n; i++) a[i] = (v >>> (8 * i)) & 255; return a; }
+    files.forEach(function (f) {
+      var nm = enc.encode(f.name), crc = exCrc(f.data), sz = f.data.length;
+      var lh = [le(0x04034b50, 4), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2), le(crc, 4), le(sz, 4), le(sz, 4), le(nm.length, 2), le(0, 2), nm];
+      cen.push([le(0x02014b50, 4), le(20, 2), le(20, 2), le(0x0800, 2), le(0, 2), le(0, 2), le(0x21, 2), le(crc, 4), le(sz, 4), le(sz, 4), le(nm.length, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 4), le(off, 4), nm]);
+      lh.forEach(function (x) { parts.push(x); off += x.length; }); parts.push(f.data); off += sz;
+    });
+    var cs = off, cl = 0; cen.forEach(function (c) { c.forEach(function (x) { parts.push(x); cl += x.length; }); });
+    [le(0x06054b50, 4), le(0, 2), le(0, 2), le(files.length, 2), le(files.length, 2), le(cl, 4), le(cs, 4), le(0, 2)].forEach(function (x) { parts.push(x); });
+    return new Blob(parts, { type: 'application/zip' });
+  }
+  function exDownload(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 5000); }
+  function exportPages(kind, range) {
+    var pages = range === 'cur' ? S.pages.filter(function (p) { return p.id === S.cur; }) : S.pages.slice();
+    if (!pages.length) return toast('沒有可以存的頁面');
+    var base = (S.projName || 'Andice的共用畫板') + '_' + stamp(), out = [], i = 0;
+    toast('⏳ 正在製作' + (kind === 'pdf' ? ' PDF' : '圖片') + '（共 ' + pages.length + ' 頁）…', true);
+    function nextP() {
+      if (i >= pages.length) return finish();
+      var p = pages[i], no = S.pages.indexOf(p) + 1;
+      exPageCanvas(p, 2).then(function (cv) {
+        if (kind === 'pdf') out.push({ b: exB64ToBytes(cv.toDataURL('image/jpeg', 0.9)), w: cv.width, h: cv.height });
+        else out.push({ name: base + '_第' + no + '頁.png', data: exB64ToBytes(cv.toDataURL('image/png')) });
+        i++; toast('⏳ 已完成 ' + i + ' / ' + pages.length + ' 頁…', true); setTimeout(nextP, 10);
+      }).catch(function (e) { toast('⚠ 第 ' + no + ' 頁畫不出來：' + (e && e.message || e)); });
+    }
+    function finish() {
+      if (kind === 'pdf') exDownload(exMakePdf(out), base + '.pdf');
+      else if (out.length === 1) exDownload(new Blob([out[0].data], { type: 'image/png' }), out[0].name);
+      else exDownload(exMakeZip(out), base + '_圖片.zip');
+      toast('✅ 已下載' + (kind === 'pdf' ? ' PDF（' + out.length + ' 頁）' : (out.length === 1 ? '圖片' : ' ' + out.length + ' 張圖片（壓縮檔，打開就看得到）')), false, true);
+    }
+    nextP();
+  }
   function saveProjectFile() {
     var blob = new Blob([JSON.stringify(projectData())], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (S.projName || 'Andice的共用畫板專案') + '_' + stamp() + '.wbproj.json'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 4000);
@@ -4033,10 +4121,19 @@
       var r = el('div', 'proj-acts');
       r.appendChild(btn('btn primary', '💾 存成專案檔', saveProjectFile));
       r.appendChild(btn('btn', '📂 開啟專案檔', function () { $('proj-in').click(); }));
+      var rx = el('div', 'proj-acts'), exRange = 'all';
+      var rg = el('div', 'pop-row'); rg.appendChild(el('span', '', '🖨️ 另存成 PDF 或圖片：'));
+      var rbA = btn('btn sm primary', '全部 ' + S.pages.length + ' 頁', function () { exRange = 'all'; rbA.classList.add('primary'); rbC.classList.remove('primary'); });
+      var rbC = btn('btn sm', '只有目前這一頁', function () { exRange = 'cur'; rbC.classList.add('primary'); rbA.classList.remove('primary'); });
+      rg.appendChild(rbA); rg.appendChild(rbC);
+      rx.appendChild(btn('btn', '📄 存成 PDF', function () { exportPages('pdf', exRange); }));
+      rx.appendChild(btn('btn', '🖼️ 存成圖片（PNG）', function () { exportPages('png', exRange); }));
       r.appendChild(btn('btn', '📄 開新的空白專案', function () {
         confirmBox('要開一個新的空白專案嗎？目前的畫板頁面會全部清空（建議先存成專案檔）。', '開新專案', function () { loadProject({ app: 'class-whiteboard', pages: [{ id: WB.uid(), objs: [] }], imgs: {} }); toast('已開新的空白專案'); });
       }));
       box.appendChild(r);
+      box.appendChild(rg); box.appendChild(rx);
+      box.appendChild(el('p', 'hint', 'PDF：每一頁畫板變成 PDF 的一頁（橫式），可以列印或傳給別人看。圖片：每一頁存成一張 PNG，好幾頁時會打包成一個壓縮檔。影片和網頁動畫只會畫出一個黑框，不會動。'));
       var cl = el('div', 'cloud-box');
       cl.appendChild(el('div', 'pop-h', '🔑 用金鑰分享：把金鑰給別人（或別台電腦）就能打開這一份'));
       if (S.cloudKey) {
@@ -4832,6 +4929,7 @@
     '<h4>✍️ 文字框的行距、底色標記</h4><ul><li>文字框右鍵選單的「行距」可以窄一點、寬一點（預設 1.35 倍），整個框一起調。</li><li>點兩下編輯、反白文字後，工具列的「底色」那排可以替反白的字加上螢光筆底色（有 6 色和自選色），「✕ 去除底色」拿掉。</li></ul>' +
     '<h4>🎨 畫布底色</h4><p>「插入」面板的「畫布底色」可以選頁面底色（10 色或自選）。選好後會問你「只改這一頁」還是「全部頁面（含之後新增）」；選全部之後新增的頁面也會用同一個底色，直到你再改。</p>' +
     '<h4>🗂 我的專案分類</h4><p>「💾 專案」→「我的專案」可以按標題<b>收摺</b>整區或每一組。專案會依名稱自動分到國語、數學、社會技巧、溝通訓練、功能性動作訓練、生活管理、輔助科技運用、其他；每個專案右邊的 🏷 可以手動換類別，也能改回自動歸類。</p>' +
+    '<h4>🖨️ 另存成 PDF 或圖片</h4><p>「💾 專案」→「📁 專案檔」下面有「🖨️ 另存成 PDF 或圖片」：先選「全部頁面」或「只有目前這一頁」，再按「📄 存成 PDF」或「🖼️ 存成圖片（PNG）」。PDF 是每一頁畫板一頁（橫式），可以列印或傳給家長、同事；圖片是每一頁一張 PNG，好幾頁時會打包成一個壓縮檔（.zip，點兩下就能打開）。背景的格點、格線、田字格、手寫筆劃、圖片、文字、圖形都會畫進去；影片和網頁動畫只會是一個黑框。存成 PDF 或圖片之後就不能再打開來修改，要改的話請另外存「💾 存成專案檔」。單一頁也可以在頁面的「⋯」選單按「💾 這一頁另存成圖片」。</p>' +
     '<h4>☁️ 自動儲存</h4><p>專案存到「我的專案」之後，你每次修改，停手約 6 秒就會自動同步到雲端同一個專案，不用再按存。要另存新版本請按「另存成一份新的」。要保留舊版本，請先另存再修改。</p>'+
     '<h4>👥 學生與分組欄</h4><p>可以按 Esc 或右上 ✕ 收起；預設沒有操作 3 秒後也會自動收起（滑鼠在欄裡面、正在輸入、有勾選學生時不會收），不想要的話取消欄頭的「3 秒自動收起」。收起只是把欄位藏起來，分組、學生名單和勾選都不會變。</p>'+
     '<h4>⎋ Esc 鍵</h4><p>最後面還會收起左邊（或右邊）的頁面欄：什麼視窗都沒開時按 Esc，頁面欄就收起來，要再打開就按邊上的「▶ 頁面」。全螢幕時（Chrome、Edge）Esc 會先留給畫板關視窗，要退出全螢幕請按右上「🗗 退出」或長按 Esc；Safari、Firefox 因為瀏覽器規定，按 Esc 會直接退出全螢幕，建議改按視窗上的「✕」。任何跳出來的視窗、選單、任務一覽、圖層面板，都可以按 Esc 關掉，一次關一層；最後才會關掉畫面上方的提示卡。</p>'+
