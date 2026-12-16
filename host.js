@@ -1369,7 +1369,8 @@
     var R = F.run || {}, flags = !!(R.b || R.i || R.u || R.c || R.h || R.f), patch = {};
     if (F.obj) { patch.fs = F.obj.fs || 0; patch.ff = F.obj.ff || ''; patch.lh = F.obj.lh || 0; patch.al = F.obj.al || ''; patch.als = null; var ck = fmtColKey(o); if (ck && F.obj.col) patch[ck] = F.obj.col; }
     var lines = o.rt || String(o.txt || '').split('\n').map(function (l) { return l ? [{ t: l }] : []; });
-    patch.rt = flags ? lines.map(function (ln) { return (ln || []).map(function (r) { var q = { t: r.t }; if (R.b) q.b = 1; if (R.i) q.i = 1; if (R.u) q.u = 1; if (R.c) q.c = R.c; if (R.h) q.h = R.h; if (R.f) q.f = R.f; return q; }); }) : null;
+    var hasFr = lines.some(function (ln) { return (ln || []).some(function (r) { return r && r.fr; }); });   /* 直式分數要留著 */
+    patch.rt = (flags || hasFr) ? lines.map(function (ln) { return (ln || []).map(function (r) { var q = { t: r.t }; if (r.fr) q.fr = 1; if (R.b) q.b = 1; if (R.i) q.i = 1; if (R.u) q.u = 1; if (R.c) q.c = R.c; if (R.h) q.h = R.h; if (R.f) q.f = R.f; return q; }); }) : null;
     if (fmtBox && F.box && F.box.k === o.k) (FMT_BOX[o.k] || []).forEach(function (f) { patch[f] = F.box[f] === undefined ? null : F.box[f]; });
     if (V.sel !== o.id) V.select(o.id);
     V.change(patch); return true;
@@ -2270,13 +2271,18 @@
   }
   function ttsSpeakObj(o) {
     var lines = String(o.txt || '').split('\n');
+    if (o.rt && !o.v) lines = lines.map(function (l, i) { var rs = Array.isArray(o.rt[i]) ? o.rt[i] : null; return rs && rs.some(function (r) { return r && r.fr; }) ? rs.map(function (r) { return r.fr ? WB.frSay(r.t) : String(r.t == null ? '' : r.t); }).join('') : l; });   /* 直式分數唸成「八分之五」 */
     if (o.v && TTS.dir === 'h') lines.reverse();   /* 直式框第一行在最右邊；選「橫向」就改成由左往右唸 */
     ttsRun(ttsChunks(lines.join('\n')));
   }
   function ttsSelectedText() {
     var sl = getSelection(); if (!sl || sl.isCollapsed) return '';
     var n = sl.anchorNode; n = n && (n.nodeType === 1 ? n : n.parentNode); if (!n || !n.closest || !n.closest('.wb-obj.editing')) return '';
-    return sl.toString().trim();
+    var rg = sl.getRangeAt(0), fg = rg.cloneContents();
+    if (!fg.querySelector || !fg.querySelector('.wbfr')) return sl.toString().trim();
+    [].slice.call(fg.querySelectorAll('.wbfr')).forEach(function (f) { f.replaceWith(document.createTextNode(WB.frSay(f.getAttribute('data-fr') || ''))); });   /* 反白裡有直式分數：唸成「八分之五」 */
+    [].slice.call(fg.querySelectorAll('.ln')).forEach(function (d) { d.appendChild(document.createTextNode('\n')); });
+    return fg.textContent.trim();
   }
   function ttsPause() { if (TTS.st !== 'playing') return; TTS.st = 'paused'; TTS.gen++; speechSynthesis.cancel(); TTS.off = TTS.pos > 0 && TTS.pos < (TTS.q[TTS.i] || '').length ? TTS.pos : 0; ttsBar(); }
   function ttsResume() { if (TTS.st !== 'paused') return; TTS.st = 'playing'; TTS.gen++; speechSynthesis.cancel(); ttsNext(); }
@@ -4857,6 +4863,7 @@
     '',
     '【物件種類 k】',
     '1. 文字 k:"t"：txt（文字，\\n 換行）、v（true 為直式文字）、fs（字級，18～120，標題 56～80、內文 32～44）、c（文字顏色，如 "#111111"）。可選 bd（外框顏色）與 bw（外框粗細）。w、h 要夠大：高度約 ≥ 字級 ×1.4 ×行數。',
+    '   文字框可選 rt（每一行一個陣列，每一小段 {t:"字", b:1 粗體, u:1 底線, c:"#字色", h:"#底色"}），txt 仍要是全部文字接起來。直式（上下排）分數：一小段寫 {t:"5/8", fr:1} 或帶分數 {t:"2又1/3", fr:1}，txt 裡同樣寫 5/8；唸讀會自動唸成「八分之五」。有分數的行建議 lh:1.9，高度要多留。',
     '2. 便利貼 k:"n"：c 只能是這六色之一 "#fff3a6"黃 "#ffd6e5"粉 "#cfe8ff"藍 "#d4f5d0"綠 "#e6d9ff"紫 "#ffe0c2"橙；txt、fs（14～80）。常用大小 w:220～340,h:220～300。',
     '3. 圖形 k:"g"：shape 可為 rect、square、circle、ellipse、tri、rtri、trap、para、rhom、line、arrow、grid、poly，以及教具 ruler（直尺，n=公分數，預設 15）、fbar（分數條，d 分母、n 分子、lb 標示 f/%/d/deg/h）、fpie（分數圓扇形，同上，ar:true，r 為旋轉角）、angle（角度，a1/a2 兩邊方向度數，ar:true）、compass（圓規，ar:true，r 為筆尖方向）、carc（圓／弧，a0 起始角、as 掃過角度，360 為整圓）、b10（數字方塊：u 為 1／10／100／1000，自訂長方體 u:0；d3 是否立體；a／b／c 為長、高、寬幾小格（平面 c:0）；w＝(a＋0.42c)×小格，h＝(b＋0.32c)×小格；ar:true，fill:true，fc 顏色）、lcube（連結方塊，a:1,b:1,c:1，ar:true，fc 顏色）、ncard（數位卡片，v 數字 1～9999，h 約 64，ar:true，顏色依大小自動）、tframe（數位框架，cols 每排格數、rows 排數，w＝cols×格寬，h＝rows×格寬，fc 底色、sc 框線色）、ctr（計數圓片，ar:true，fc 顏色，直徑約格寬的 0.76 倍，放在格子正中間）、pvt（位值板，cols 欄數 2～5，由左到右是 10^(cols-1)…1，lo:0，w 約 cols×190、h 約 236，fc／sc 框的顏色預設 \"#6f42c1\"）、pvd（位值板圓點，ar:true，v 為 1／10／100…（還沒放進位值板可省略），ng:true 為負數粉色、否則正數藍色，直徑約 40，放在位值板對應欄位的白色格子裡）、pvc（展開數字卡，v 數字 0～9999，ex:true 為展開成一張疊一張）、protr（量角器）、numline（數線，nmin／nmax／st 為起點、終點、每格；nh:true 只顯示刻度不顯示數字；lf:"f" 分數／"m" 帶分數；sub 小刻度份數；ae:"right"／"none" 箭頭；hid 被蓋住的數值陣列；pts:[{v,t,ho,c}] 標點；jp:[{a,b,t,dn,c}] 跳躍箭頭）、clock（時鐘，ts 為從 0:00 起算的秒數 0-86399，或舊式 hh 時 0-11、mm 分 0-59；dm:"a" 指針／"d" 數位／"b" 兩種對照（h 約為 w 的 1.32 倍）；hs 顯示哪些指針如 "hms"；h24、dp 數位的 24 小時制與上午下午；ha 顯示兩針夾角；es 經過時間的開始秒數；on:"min"／"24" 外圈數字；tk:"hour"／"none" 刻度；nn 拿掉 1～12；dh 蓋住數位答案；ga/g0/gd/g5 刻度角度；只用指針時 w 與 h 要相同）、sq45／sq30（三角板，要加 ar:true、n:公分數）、zycell（國字注音格，rows 為格數，h＝格數×單格高，w＝單格高×1.35，ar:true，sc 固定 \"#2f9e44\"）；sc（線色）、sw（線粗，1～12）、fill（是否填色）、fc（填色）、op（透明度 0～1，通常 1）。poly 要加 n（邊數 3～12）；grid 要加 rows、cols；line／arrow 要加 dir（1 或 -1），可加 ang:true 在和別條線端點接起來的地方顯示夾角度數（angc 度數顏色）。圖形內可放字：txt、tc（字色）、fs。',
     '4. 影片 k:"v"：YouTube 用 yt（11 碼影片代號，例如網址 youtu.be/dQw4w9WgXcQ 的 dQw4w9WgXcQ）、st（起始秒數，預設 0）；Google 雲端硬碟影片改用 dr（檔案代號，網址 /file/d/ 後面那串）。建議 w:640,h:360。',

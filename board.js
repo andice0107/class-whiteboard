@@ -49,16 +49,24 @@ window.WB = (function () {
   /* 逐行對齊：o.als 是每一段（以換行分開）的對齊，'l' 靠左、'c' 置中、'r' 靠右、'' 跟著整個框 */
   var ALM = { l: 'left', c: 'center', r: 'right' };
   function okColor(c) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : ''; }
+  /* 直式（上下排）分數：文字框裡的一小段 {t:'5/8', fr:1} 或 {t:'2又1/3', fr:1} */
+  function frParse(t) { var m = /^\s*(?:(\d+)\s*(?:又|\s)\s*)?(\d+)\s*\/\s*(\d+)\s*$/.exec(String(t == null ? '' : t)); return m ? { w: m[1] || '', n: m[2], d: m[3] } : null; }
+  function frSay(t) { var p = frParse(t); return p ? (p.w ? p.w + '又' : '') + p.d + '分之' + p.n : String(t == null ? '' : t); }
+  function frHtml(t, style) {
+    var p = frParse(t); if (!p) return '';
+    return '<span class="wbfr" contenteditable="false" data-fr="' + esc(String(t).trim()) + '"' + (style ? ' style="' + style + '"' : '') + '>' + (p.w ? '<span class="wbfr-w">' + p.w + '</span>' : '') + '<span class="wbfr-s"><span class="wbfr-n">' + p.n + '</span><span class="wbfr-d">' + p.d + '</span></span></span>';
+  }
   function runHtml(r) {
     var h = linkify(r.t), st = [];
     if (r.b) st.push('font-weight:700'); if (r.i) st.push('font-style:italic'); if (r.u) st.push('text-decoration:underline'); if (okColor(r.c)) st.push('color:' + r.c); if (okColor(r.h)) st.push('background-color:' + r.h + ';border-radius:3px'); if (/^fn[A-Za-z0-9_]+$/.test(r.f || '')) { st.push('font-family:' + ffam(r.f)); ensureFont(r.f); }
+    if (r.fr && frParse(r.t)) return frHtml(r.t, st.join(';'));
     return st.length ? '<span style="' + st.join(';') + '">' + h + '</span>' : h;
   }
   function lineHtml(o) {
     var ps = String(o.txt || '').split('\n');
     return '<div class="lns">' + ps.map(function (p, i) {
       var a = o.als && o.als[i], runs = o.rt && Array.isArray(o.rt[i]) ? o.rt[i] : null;
-      var inner = runs && runs.length ? runs.map(function (r) { return runHtml({ t: String(r.t == null ? '' : r.t), b: r.b, i: r.i, u: r.u, c: r.c, h: r.h, f: r.f }); }).join('') : linkify(p);
+      var inner = runs && runs.length ? runs.map(function (r) { return runHtml({ t: String(r.t == null ? '' : r.t), b: r.b, i: r.i, u: r.u, c: r.c, h: r.h, f: r.f, fr: r.fr }); }).join('') : linkify(p);
       return '<div class="ln"' + (a && ALM[a] ? ' data-al="' + a + '" style="text-align:' + ALM[a] + '"' : '') + '>' + (inner || '<br>') + '</div>';
     }).join('') + '</div>';
   }
@@ -1666,6 +1674,16 @@ window.WB = (function () {
           var b = keep(mk('button', '', z[1], { l: '這幾行靠左', c: '這幾行置中', r: '這幾行靠右' }[z[0]])); b.type = 'button';
           b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); alignLines(t, z[0]); }; r1.appendChild(b);
         });
+        /* 直式分數：反白「5/8」或「2又1/3」，按一下變成上下排的分數（整個分數是一個字，按退格鍵就整個刪掉） */
+        var frb = keep(mk('button', '', '½ 直式分數', '反白像 5/8 或 2又1/3 的字，按一下變成上下排的分數；唸讀會唸成「八分之五」')); frb.type = 'button'; frb.style.fontSize = '12px'; frb.style.padding = '0 8px';
+        frb.onclick = function (ev) {
+          ev.preventDefault(); ev.stopPropagation(); saveSel();
+          var s0 = saved && !saved.collapsed ? saved.toString().trim() : '';
+          if (!s0) { opt.toast && opt.toast('請先反白像 5/8 或 2又1/3 的字，再按「直式分數」'); return; }
+          if (!frParse(s0)) { opt.toast && opt.toast('反白的字要像 5/8（分子/分母）或 2又1/3（帶分數）這樣'); return; }
+          restoreSel(); cmd('insertHTML', frHtml(s0, '')); saveSel();
+        };
+        r1.appendChild(frb);
         /* 複製格式／貼上格式：把一段字的樣子（粗斜底線、字色、底色、字型）複製，貼到別段字 */
         function rgbHex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m || (m[4] != null && +m[4] === 0)) return ''; return '#' + [m[1], m[2], m[3]].map(function (x) { return ('0' + (+x).toString(16)).slice(-2); }).join(''); }
         var fcp = keep(mk('button', '', '🖌 複製格式', '複製反白文字（或游標所在文字）的粗斜體、底線、字色、底色、字型')); fcp.type = 'button'; fcp.style.fontSize = '12px'; fcp.style.padding = '0 8px';
@@ -1775,8 +1793,8 @@ window.WB = (function () {
       function push(text, st) {
         if (!text) return; if (brk || !cur) start(cur ? cur.al : '');
         var l = cur.runs[cur.runs.length - 1];
-        if (l && !!l.b === !!st.b && !!l.i === !!st.i && !!l.u === !!st.u && (l.c || '') === (st.c || '') && (l.h || '') === (st.h || '') && (l.f || '') === (st.f || '')) l.t += text;
-        else { var r = { t: text }; if (st.b) r.b = 1; if (st.i) r.i = 1; if (st.u) r.u = 1; if (st.c) r.c = st.c; if (st.h) r.h = st.h; if (st.f) r.f = st.f; cur.runs.push(r); }
+        if (l && !l.fr && !st.fr && !!l.b === !!st.b && !!l.i === !!st.i && !!l.u === !!st.u && (l.c || '') === (st.c || '') && (l.h || '') === (st.h || '') && (l.f || '') === (st.f || '')) l.t += text;
+        else { var r = { t: text }; if (st.b) r.b = 1; if (st.i) r.i = 1; if (st.u) r.u = 1; if (st.c) r.c = st.c; if (st.h) r.h = st.h; if (st.f) r.f = st.f; if (st.fr) r.fr = 1; cur.runs.push(r); }
       }
       function styleOf(n, st) {
         var q = { b: st.b, i: st.i, u: st.u, c: st.c, h: st.h, f: st.f }, tg = n.tagName;
@@ -1796,7 +1814,8 @@ window.WB = (function () {
         Array.prototype.forEach.call(n.childNodes, function (c) {
           if (c.nodeType === 3) { c.textContent.split('\n').forEach(function (part, k) { if (k > 0) brk = true; push(part, st); }); }
           else if (c.nodeType === 1) {
-            if (c.tagName === 'BR') { if (c.nextSibling) brk = true; }
+            if (c.classList && c.classList.contains('wbfr')) { var fq = styleOf(c, st); fq.fr = 1; push(c.getAttribute('data-fr') || c.textContent, fq); }
+            else if (c.tagName === 'BR') { if (c.nextSibling) brk = true; }
             else if (c.tagName === 'DIV' || c.tagName === 'P') { if (cur && cur.runs.length) brk = true; walk(c, styleOf(c, st)); brk = true; }
             else walk(c, styleOf(c, st));
           }
@@ -1823,7 +1842,7 @@ window.WB = (function () {
         while (rd.length > 1 && !rd[rd.length - 1].runs.length) rd.pop();
         txt = rd.map(function (q) { return q.runs.map(function (r) { return r.t; }).join(''); }).join('\n');
         var as = rd.map(function (q) { return q.al; }); if (as.some(function (x) { return x; })) als = as;
-        if (rd.some(function (q) { return q.runs.some(function (r) { return r.b || r.i || r.u || r.c || r.h || r.f; }); })) rt = rd.map(function (q) { return q.runs; });
+        if (rd.some(function (q) { return q.runs.some(function (r) { return r.b || r.i || r.u || r.c || r.h || r.f || r.fr; }); })) rt = rd.map(function (q) { return q.runs; });
       } else txt = t.innerText.replace(/\n$/, '');
       t._h = null;
       var alsOld = JSON.stringify(o.als || null), alsNew = JSON.stringify(als), rtOld = JSON.stringify(o.rt || null), rtNew = JSON.stringify(rt);
@@ -2076,5 +2095,5 @@ window.WB = (function () {
     fit();
     return V;
   }
-  return { lineJoints: function (o, objs) { return isLine(o) ? lineJoints(o, objs) : []; }, pvtGeo: pvtGeo, pvtKids: pvtKids, pvtVal: pvtVal, pvtPl: pvtPl, ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, imgEl: imgEl, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
+  return { frParse: frParse, frSay: frSay, lineJoints: function (o, objs) { return isLine(o) ? lineJoints(o, objs) : []; }, pvtGeo: pvtGeo, pvtKids: pvtKids, pvtVal: pvtVal, pvtPl: pvtPl, ncSplit: ncSplit, ncCol: ncCol, ncTxt: ncTxt, tfKids: tfKids, b10Box: b10Box, b10Val: b10Val, b10Dims: b10Dims, B10_COL: B10_COL, B10_DX: B10_DX, B10_DY: B10_DY, pvcDigits: pvcDigits, clockSec: clockSec, frColor: frColor, ensureFont: ensureFont, reloadVideo: function (id) { var e = null; document.querySelectorAll('.wb-obj').forEach(function (x) { if (x.dataset.id === id) e = x; }); if (e && e._vload) e._vload(); }, ffam: ffam, W: W, H: H, uid: uid, clone: clone, render: render, imgEl: imgEl, applyOp: applyOp, view: view, imgs: imgs, setImg: setImg, missingImgs: missingImgs, onImg: function (f) { imgWait.push(f); }, linkify: linkify, shapeSvg: shapeSvg };
 })();
