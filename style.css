@@ -751,3 +751,5 @@ body.student .wb-v video{pointer-events:none!important}
 .wb-sel .h.lep{background:#ffe066;border-color:#e67700;cursor:crosshair}
 
 body.drag-file .wb-v iframe,body.drag-file .wb-v video{pointer-events:none!important}
+
+.name-tip{position:fixed;z-index:10050;max-width:min(560px,90vw);padding:8px 12px;border-radius:8px;background:#1f2937;color:#fff;font-size:16px;font-weight:700;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;word-break:break-all}

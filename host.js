@@ -3805,6 +3805,20 @@
     tv = { kind: 'page' }; V.hist = {}; save(); renderAll(); refreshAll(true);
     return true;
   }
+  /* 專案名稱太長被截掉時：滑鼠移到那一列就馬上浮出完整名稱 */
+  var nmTipEl = null;
+  function nameTip(row, b, full) {
+    function hide() { if (nmTipEl) { nmTipEl.remove(); nmTipEl = null; } }
+    row.addEventListener('mouseenter', function () {
+      hide(); if (b.scrollWidth <= b.clientWidth + 1) return;
+      nmTipEl = el('div', 'name-tip'); nmTipEl.textContent = full; document.body.appendChild(nmTipEl);
+      var r = b.getBoundingClientRect(), w = nmTipEl.offsetWidth, h = nmTipEl.offsetHeight;
+      nmTipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 6)) + 'px';
+      nmTipEl.style.top = (r.top - h - 6 < 8 ? r.bottom + 6 : r.top - h - 6) + 'px';
+    });
+    row.addEventListener('mouseleave', hide);
+    row.addEventListener('pointerdown', hide);
+  }
   function stamp() { var d = new Date(); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2); }
   /* ---------- 專案另存成 PDF 或圖片 ---------- */
   function exBgImage(bg) {   /* 把頁面背景（格點、格線、田字格…）畫成一張圖：借用畫板背景層的樣式 */
@@ -4064,7 +4078,7 @@
         if (closed) return;
         gi.forEach(function (id) {
           var it = v[id], row = el('div', 'my-item' + (id === S.myPid ? ' on' : ''));
-          row.appendChild(el('b', '', esc(it.name || '未命名')));
+          var nmB = el('b', '', esc(it.name || '未命名')); row.appendChild(nmB); nameTip(row, nmB, it.name || '未命名');
           row.appendChild(el('span', 'hint', (it.n || 0) + ' 頁・' + new Date(it.at || 0).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })));
           row.appendChild(el('span', 'grow'));
           var cb = btn('btn sm ghost', '🏷', function () { catMenu(cb, id, it); }); cb.title = '調整分類（目前：' + cat + (it.cat ? '，手動指定' : '，自動歸類') + '）';
@@ -4937,7 +4951,7 @@
     '<h4>🎨 畫布底色</h4><p>「插入」面板的「畫布底色」可以選頁面底色（10 色或自選）。選好後會問你「只改這一頁」還是「全部頁面（含之後新增）」；選全部之後新增的頁面也會用同一個底色，直到你再改。</p>' +
     '<h4>🗂 我的專案分類</h4><p>「💾 專案」→「我的專案」可以按標題<b>收摺</b>整區或每一組。專案會依名稱自動分到國語、數學、社會技巧、溝通訓練、功能性動作訓練、生活管理、輔助科技運用、其他；每個專案右邊的 🏷 可以手動換類別，也能改回自動歸類。</p>' +
     '<h4>🖨️ 另存成 PDF 或圖片</h4><p>「💾 專案」→「📁 專案檔」下面有「🖨️ 另存成 PDF 或圖片」：先選「全部頁面」或「只有目前這一頁」，再按「📄 存成 PDF」或「🖼️ 存成圖片（PNG）」。PDF 是每一頁畫板一頁（橫式），可以列印或傳給家長、同事；圖片是每一頁一張 PNG，好幾頁時會打包成一個壓縮檔（.zip，點兩下就能打開）。背景的格點、格線、田字格、手寫筆劃、圖片、文字、圖形都會畫進去；影片和網頁動畫只會是一個黑框。存成 PDF 或圖片之後就不能再打開來修改，要改的話請另外存「💾 存成專案檔」。單一頁也可以在頁面的「⋯」選單按「💾 這一頁另存成圖片」。</p>' +
-    '<h4>☁️ 自動儲存</h4><p>專案存到「我的專案」之後，你每次修改，停手約 6 秒就會自動同步到雲端同一個專案，不用再按存。要另存新版本請按「另存成一份新的」。要保留舊版本，請先另存再修改。</p>'+
+    '<h4>☁️ 自動儲存</h4><p>「我的專案」清單裡名稱太長、後面變成「…」的專案，滑鼠移到那一列就會馬上浮出完整名稱。專案存到「我的專案」之後，你每次修改，停手約 6 秒就會自動同步到雲端同一個專案，不用再按存。要另存新版本請按「另存成一份新的」。要保留舊版本，請先另存再修改。</p>'+
     '<h4>👥 學生與分組欄</h4><p>可以按 Esc 或右上 ✕ 收起；預設沒有操作 3 秒後也會自動收起（滑鼠在欄裡面、正在輸入、有勾選學生時不會收），不想要的話取消欄頭的「3 秒自動收起」。收起只是把欄位藏起來，分組、學生名單和勾選都不會變。</p>'+
     '<h4>⎋ Esc 鍵</h4><p>最後面還會收起左邊（或右邊）的頁面欄：什麼視窗都沒開時按 Esc，頁面欄就收起來，要再打開就按邊上的「▶ 頁面」。全螢幕時（Chrome、Edge）Esc 會先留給畫板關視窗，要退出全螢幕請按右上「🗗 退出」或長按 Esc；Safari、Firefox 因為瀏覽器規定，按 Esc 會直接退出全螢幕，建議改按視窗上的「✕」。任何跳出來的視窗、選單、任務一覽、圖層面板，都可以按 Esc 關掉，一次關一層；最後才會關掉畫面上方的提示卡。</p>'+
     '<h4>⌨️ 模式快捷鍵</h4><p>另外有「快速換頁」：預設按住 Shift 再按 ← 或 →，在上課和簡報模式就能上一頁／下一頁；修飾鍵（Shift、Alt／Option、Ctrl／Control、Win／Command）可多選，方向鍵也可改成 ↑↓ 或 PageUp／PageDown，Windows 和 Mac 都能自訂。預設：Windows 是 Alt＋1／2／3，Mac 是 ⌥＋1／2／3，分別切到上課／簡報／作業（兩個鍵）。可以在「模式」選單最下面的「設定模式快捷鍵」按「設定」後直接按下想用的組合（一到三個鍵都行，也可以單獨用 F1～F12），也可以關掉。</p>'+
@@ -4949,5 +4963,5 @@
   $('b-help').onclick = function () { helpModal('u'); };
 
   idbLoadImgs(function () { idbGet('s', 'S', boot); });
-  window.__wb = { addHtmlFile: function (f) { addHtmlFile(f); }, refreshAll: refreshAll, ttsChunks: ttsChunks, TTS: TTS, loadProject: loadProject, projectData: projectData, toast: toast, S: function () { return S; }, V: V, propagateSp: propagateSp, assignPages: assignPages, stepAllPages: stepAllPages, liveGroups: liveGroups, tPick: tPick, renderTask: renderTask };
+  window.__wb = { nameTip: nameTip, addHtmlFile: function (f) { addHtmlFile(f); }, refreshAll: refreshAll, ttsChunks: ttsChunks, TTS: TTS, loadProject: loadProject, projectData: projectData, toast: toast, S: function () { return S; }, V: V, propagateSp: propagateSp, assignPages: assignPages, stepAllPages: stepAllPages, liveGroups: liveGroups, tPick: tPick, renderTask: renderTask };
 })();
